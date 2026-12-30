@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Before a push, check the assets it affects: all of them if shared code or scripts changed.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+zero='^0+$'
+names=()
+while read -r _ local_sha _ remote_sha; do
+  [[ "$local_sha" =~ $zero ]] && continue # deleting a branch
+  base="$remote_sha"
+  if [[ "$base" =~ $zero ]] || ! git cat-file -e "$base" 2>/dev/null; then
+    base="$(git merge-base "$local_sha" origin/main)"
+  fi
+  if ! git diff --quiet "$base" "$local_sha" -- shared scripts .githooks; then
+    exec ./scripts/check.sh
+  fi
+  for source in */*.blood; do
+    name="$(basename "$source" .blood)"
+    [[ "$(dirname "$source")" == "$name" ]] || continue
+    git diff --quiet "$base" "$local_sha" -- "$name" || names+=("$name")
+  done
+done
+[[ ${#names[@]} == 0 ]] || exec ./scripts/check.sh "${names[@]}"
