@@ -21,6 +21,17 @@ Needs an Apple Silicon Mac with macOS 15 or later and the Xcode Command Line Too
 
 The first run downloads a pinned Bloodshot version and its toolchain into `.bloodshot/`.
 
+## Check
+
+```sh
+./scripts/render.sh --draft header  # fast draft, writes preview/header.png
+./scripts/preview-x.sh              # header and avatar on an X profile, writes preview/x.png
+./scripts/check.sh                  # lint, and compare fresh renders with the committed images
+git config core.hooksPath .githooks # once per clone: check affected assets before each push
+```
+
+`preview-x.sh` and `check.sh` need ImageMagick 7 (`brew install imagemagick`).
+
 ## Add an asset
 
 Create `<name>/<name>.blood` with `namespace bloodshot.<name>`, then run `./scripts/render.sh <name>`.

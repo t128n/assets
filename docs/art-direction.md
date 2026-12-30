@@ -1,0 +1,28 @@
+# Art direction
+
+## Look
+
+- **Background:** near black, so images blend into X's dark page. Light may glow in haze, but the edges and most of the frame stay black.
+- **Light:** warm orange rims and a soft key. Mood comes from visible sources such as a lamp or a screen.
+- **Material:** smooth matte clay with rounded edges.
+- **Palette:** orange, cream, rust and coal.
+
+## Character
+
+- Dark brown cropped hair with a fade, and a full beard.
+- Plain black short-sleeved shirt with a collar.
+- Black open-ear, bone-conduction headset: pads on the cheekbones, hooks over the ears, a band behind the neck and a boom microphone. The ears stay visible. No logo.
+- Poses are relaxed and asymmetric: leaning, resting on an elbow, head slightly tilted.
+
+## Modelling
+
+- Build real 3D forms that hold up from every angle. Check the front, side, back and three-quarter views.
+- Each asset shows something new. The header shares the character with the portrait, but not its pose or framing.
+
+## Process
+
+When a request is about mood or taste, show a draft and name your reading of it before the final render.
+
+## X header
+
+3000×1000. X's desktop layout trims the sides to about the middle 83%, and the avatar covers the bottom left. Keep the subject inside the crop and that corner quiet, then check with `./scripts/preview-x.sh`.
