@@ -1,0 +1,444 @@
+/// Header. The character at a desk at night, seen from behind, one hand typing and the chin on
+/// the other. Clay shapes drift out of the monitor: code turning into assets. A 3:1 banner.
+///
+/// Everything stands in desk space: the origin is on the neck axis, +Z is the way the
+/// character faces, +X is their left and +Y is up. The avatar covers the bottom left of the
+/// frame and X trims the sides, so the action sits right of centre.
+namespace bloodshot.header
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+priv const WIDTH_PX: u32 = 3000u32
+priv const HEIGHT_PX: u32 = 1000u32
+priv const SEAT: bloodshot.V3 = bloodshot.V3 { x: 9.5, y: 0.0, z: 0.0 }
+/// The character faces away from the camera and to the left.
+priv const DESK_YAW: f32 = 3.99
+priv const DESK_TOP: f32 = -10.6
+
+// ── Fields ──────────────────────────────────────────────────────────────────
+
+/// Tapered capsule from `a` to `b`.
+priv fn limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, ra: f32, rb: f32) -> f32 {
+    let ab = b.sub(a)
+    let t = ui.clamp01(p.sub(a).dot(ab) / ab.dot(ab))
+    p.sub(a.lerp(b, t)).length() - bloodshot.figure.mix(ra, rb, t)
+}
+
+// ── Pose ────────────────────────────────────────────────────────────────────
+
+/// One arm in desk space. In hand space +Z runs along the fingers, +Y is the back of the
+/// hand and `thumb` is the side of the thumb. `curl` goes from typing (0) to a fist (1).
+@derive(Copy)
+priv struct Arm { shoulder: bloodshot.V3, elbow: bloodshot.V3, hand: bloodshot.Transform3D, thumb: f32, curl: f32 }
+
+/// The seated character: the chest leans in over the hips and the head follows the screen.
+@derive(Copy)
+priv struct Pose { chest: bloodshot.Transform3D, head: bloodshot.Transform3D, arms: [Arm; 2] }
+
+/// Hips in desk space, and the same point in body space.
+priv const HIPS: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -13.0, z: -1.2 }
+
+/// Tilted by `a` radians toward -X.
+priv fn tilted(a: f32) -> bloodshot.Transform3D {
+    let c = std.f32.cos(a)
+    let s = std.f32.sin(a)
+    bloodshot.Transform3D { x: v(c, s, 0.0), y: v(-s, c, 0.0), z: v(0.0, 0.0, 1.0), origin: v(0.0, 0.0, 0.0) }
+}
+
+/// Hand space at `origin`, from the directions of the fingers and the back of the hand.
+priv fn hand_at(origin: bloodshot.V3, along: bloodshot.V3, back: bloodshot.V3) -> bloodshot.Transform3D {
+    let z = along.unit()
+    let y = back.sub(z.mul(back.dot(z))).unit()
+    bloodshot.Transform3D { x: y.cross(z), y, z, origin }
+}
+
+/// `p` in the space of a rigid transform.
+priv fn local(t: bloodshot.Transform3D, p: bloodshot.V3) -> bloodshot.V3 {
+    let d = p.sub(t.origin)
+    v(d.dot(t.x), d.dot(t.y), d.dot(t.z))
+}
+
+priv fn seated() -> Pose {
+    let hips = bloodshot.Transform3D.at(HIPS)
+    let chest = hips.compose(tilted(0.05)).pitch(0.26).compose(bloodshot.Transform3D.at(v(0.0, -HIPS.y, 0.0)))
+    let neck = chest.compose(bloodshot.Transform3D.at(v(0.0, bloodshot.figure.HEAD_Y, 0.0)))
+    // The left hand types with the forearm resting on the desk edge.
+    let left = Arm {
+        shoulder: chest.point(v(4.25, -5.3, 0.4)), elbow: v(6.2, -9.75, 3.4)
+        hand: hand_at(v(2.9, -9.35, 8.3), v(-0.22, -0.08, 1.0), v(0.10, 1.0, 0.10)), thumb: -1.0, curl: 0.0
+    }
+    // The right elbow stands on the desk and the chin rests on the fist.
+    let right = Arm {
+        shoulder: chest.point(v(-4.25, -5.3, 0.4)), elbow: v(-3.6, -9.7, 6.2)
+        hand: hand_at(v(-0.5, -4.1, 5.3), v(0.30, 1.0, 0.0), v(-0.2, 0.0, 1.0)), thumb: 1.0, curl: 1.0
+    }
+    Pose { chest, head: neck.compose(tilted(0.07)).pitch(-0.04), arms: [left, right] }
+}
+
+/// Three-jointed finger from `root`, bending toward the palm by the given angles.
+priv fn finger(p: bloodshot.V3, root: bloodshot.V3, bend: bloodshot.V3) -> f32 {
+    let a = root.add(v(0.0, -std.f32.sin(bend.x), std.f32.cos(bend.x)).mul(0.66))
+    let b = a.add(v(0.0, -std.f32.sin(bend.y), std.f32.cos(bend.y)).mul(0.50))
+    let c = b.add(v(0.0, -std.f32.sin(bend.z), std.f32.cos(bend.z)).mul(0.36))
+    std.f32.min(limb(p, root, a, 0.26, 0.25), std.f32.min(limb(p, a, b, 0.25, 0.23), limb(p, b, c, 0.23, 0.20)))
+}
+
+priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
+    let q = v(p.x * thumb, p.y, p.z)
+    let out = bloodshot.figure.blob(q, v(0.94, 0.42, 1.0), 2.4)
+    for i in 0..4 {
+        // Index finger first; the outer fingers sit further back and bend a little more.
+        let k = i.to_f32()
+        let root = v(0.66 - 0.44 * k, 0.06, 0.78 - 0.07 * std.f32.abs(k - 1.0))
+        let bend = v(-0.12, 0.42, 0.95).lerp(v(1.05, 2.55, 3.75), curl).add(v(0.05, 0.06, 0.06).mul(k))
+        out = bloodshot.sdf_smin_cubic(out, finger(q, root, bend), 0.10)
+    }
+    let base = v(0.70, -0.12, -0.35)
+    let joint = v(1.22, -0.26, 0.35).lerp(v(1.10, -0.42, 0.45), curl)
+    let tip = v(1.18, -0.42, 0.98).lerp(v(0.42, -0.82, 0.88), curl)
+    let digit = std.f32.min(limb(q, base, joint, 0.36, 0.28), limb(q, joint, tip, 0.28, 0.22))
+    bloodshot.sdf_smin_cubic(out, digit, 0.22)
+}
+
+/// Bare arm, from inside the sleeve to the fingertips.
+priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
+    let wrist = a.hand.point(v(0.0, 0.0, -1.15))
+    let upper = limb(p, a.shoulder.lerp(a.elbow, 0.45), a.elbow, 1.10, 0.84)
+    let belly = a.elbow.lerp(wrist, 0.30)
+    let fore = std.f32.min(limb(p, a.elbow, belly, 0.84, 0.93), limb(p, belly, wrist, 0.93, 0.60))
+    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(upper, fore, 0.35), hand(local(a.hand, p), a.thumb, a.curl), 0.45)
+}
+
+@derive(Copy)
+priv struct Arms { pose: Pose }
+impl bloodshot.SdfField for Arms {
+    fn dist(f: Arms, p: bloodshot.V3) -> f32 { std.f32.min(arm(f.pose.arms[0], p), arm(f.pose.arms[1], p)) }
+}
+
+@derive(Copy)
+priv struct Shirt { pose: Pose }
+impl bloodshot.SdfField for Shirt {
+    fn dist(f: Shirt, p: bloodshot.V3) -> f32 {
+        // The chest moves with the collar; the waist stays on the seat.
+        let q = local(f.pose.chest, p)
+        let r = std.f32.sqrt(q.x * q.x + q.z * q.z)
+        let h = bloodshot.figure.neckline(q)
+        let chest = bloodshot.figure.blob(v(q.x, q.y + 7.9, q.z), v(4.9, 4.9, 3.2), 2.5)
+        let back = bloodshot.figure.blob(v(q.x, q.y + 6.4, q.z + 0.9), v(4.3, 3.9, 2.8), 2.2)
+        let waist = bloodshot.figure.blob(v(p.x, p.y + 14.0, p.z - HIPS.z), v(4.3, 5.4, 3.1), 2.8)
+        let trunk = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(chest, back, 0.6), waist, 1.6)
+        let trapezius = 0.32 * (h + 0.44 + 3.0 * (r - 2.5))
+        let out = bloodshot.sdf_smin_cubic(trunk, trapezius, 0.6)
+        for a in f.pose.arms {
+            let hem = a.shoulder.lerp(a.elbow, 0.78)
+            let axis = a.elbow.sub(a.shoulder).unit()
+            let sleeve = bloodshot.sdf_smax_cubic(limb(p, a.shoulder, a.elbow, 1.62, 1.40), p.sub(hem).dot(axis), 0.20)
+            out = bloodshot.sdf_smin_cubic(out, sleeve, 0.9)
+        }
+        bloodshot.sdf_smax_cubic(out, 0.87 * (h + 0.47 + 0.50 * (r - 2.55)), 0.4)
+    }
+}
+
+// ── Fields ──────────────────────────────────────────────────────────────────
+
+@derive(Copy)
+priv enum Form { Headset, Chair, Lamp, Mug, Keys, Torus, Cone, Braces }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        // Paired forms are built once, on the +X side.
+        let m = v(std.f32.abs(p.x), p.y, p.z)
+        match f {
+            .Headset => {
+                // Head space. Open-ear: a pad on each cheekbone, a hook over the ear, a pod
+                // behind it, a band round the nape and a boom microphone on the left.
+                let pad = bloodshot.figure.blob(m.sub(v(2.52, -0.38, 1.72)), v(0.24, 0.52, 0.42), 2.6)
+                let hook: f32 = 1.0e9
+                let from = v(2.62, -0.10, 1.64)
+                for i in 1..17 {
+                    // An arch over the ear, wider at the top and further out behind.
+                    let t = i.to_f32() / 16.0
+                    let a = std.f32.PI * t
+                    let to = v(2.62 + 0.24 * t + 0.28 * std.f32.sin(a), -0.10 - 0.55 * t * t * t * t + 0.92 * std.f32.sin(a), 0.42 + 1.22 * std.f32.cos(a))
+                    hook = std.f32.min(hook, limb(m, from, to, 0.13, 0.13))
+                    from = to
+                }
+                let pod = bloodshot.sdf_round_box(m.sub(v(2.80, -0.92, -1.12)), v(0.17, 0.36, 0.56), 0.15)
+                let e = std.f32.sqrt(p.x * p.x / 7.84 + p.z * p.z / 10.9)
+                let ring = v((e - 1.0) * 3.0, p.y + 0.78, 0.0)
+                let band = std.f32.max(bloodshot.sdf_round_box(ring, v(0.09, 0.17, 1.0), 0.08), p.z + 1.0)
+                let side = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(pad, hook, 0.18), bloodshot.sdf_smin_cubic(pod, band, 0.12), 0.18)
+                let pivot = v(2.76, -0.38, 1.80)
+                let tip = v(1.95, -2.10, 3.55)
+                let boom = std.f32.min(limb(p, pivot, tip, 0.085, 0.085), limb(p, pivot.lerp(tip, 0.72), tip, 0.13, 0.17))
+                bloodshot.sdf_smin_cubic(side, boom, 0.08)
+            }
+            .Chair => {
+                let bend = 0.035 * p.x * p.x
+                bloodshot.sdf_round_box(v(p.x, p.y + 12.6, p.z + 4.5 - bend), v(4.6, 4.2, 0.55), 0.5)
+            }
+            .Lamp => {
+                let base = bloodshot.sdf_cylinder(p, v(0.0, 0.0, 0.0), v(0.0, 0.35, 0.0), 1.6) - 0.12
+                let low = limb(p, v(0.0, 0.3, 0.0), v(-2.2, 6.2, 0.0), 0.17, 0.17)
+                let high = limb(p, v(-2.2, 6.2, 0.0), v(1.6, 10.6, 0.0), 0.17, 0.17)
+                let joint = p.sub(v(-2.2, 6.2, 0.0)).length() - 0.38
+                // Shade: a hollow cone that opens down and inward.
+                let axis = v(0.50, -0.866, 0.0)
+                let q = p.sub(v(1.6, 10.7, 0.0))
+                let along = q.dot(axis)
+                let out = q.sub(axis.mul(along)).length()
+                let wall = std.f32.abs(out - 0.55 - 0.62 * along) * 0.85 - 0.10
+                let shade = bloodshot.sdf_smax_cubic(wall, std.f32.abs(along - 1.1) - 1.3, 0.12)
+                let cap = q.length() - 0.55
+                std.f32.min(std.f32.min(std.f32.min(base, low), std.f32.min(high, joint)), std.f32.min(shade, cap))
+            }
+            .Mug => {
+                let r = std.f32.sqrt(p.x * p.x + p.z * p.z)
+                let wall = bloodshot.sdf_smax_cubic(std.f32.abs(r - 0.95) - 0.12, std.f32.abs(p.y - 1.1) - 1.1, 0.12)
+                let floor = std.f32.max(r - 0.95, std.f32.abs(p.y - 0.2) - 0.2)
+                let q = v(p.x - 1.15, p.y - 1.1, p.z)
+                let ring = std.f32.sqrt(q.x * q.x + q.y * q.y) - 0.62
+                let handle = std.f32.max(std.f32.sqrt(ring * ring + q.z * q.z) - 0.17, 0.98 - r)
+                std.f32.min(bloodshot.sdf_smin_cubic(wall, handle, 0.1), floor)
+            }
+            .Keys => {
+                // Keycaps in rows, on y = 0.
+                let q = bloodshot.sdf_repeat(v(p.x, 0.0, p.z), v(0.72, 0.0, 0.72))
+                let cap = bloodshot.sdf_round_box(v(q.x, p.y, q.z), v(0.30, 0.16, 0.30), 0.08)
+                std.f32.max(cap, std.f32.max(std.f32.abs(p.x) - 4.68, std.f32.abs(p.z) - 1.80))
+            }
+            .Torus => bloodshot.sdf_torus(p, 1.15, 0.50)
+            .Cone => {
+                let r = std.f32.sqrt(p.x * p.x + p.z * p.z)
+                bloodshot.sdf_smax_cubic((r - 0.62 * (1.35 - p.y)) * 0.85, -1.15 - p.y, 0.30)
+            }
+            .Braces => {
+                // A pair of curly braces, each two mirrored hooks.
+                let q = v(m.x - 1.0, std.f32.abs(p.y), p.z)
+                let foot = limb(q, v(-0.35, 1.55, 0.0), v(0.0, 1.35, 0.0), 0.27, 0.27)
+                let stem = limb(q, v(0.0, 1.35, 0.0), v(0.05, 0.45, 0.0), 0.27, 0.27)
+                let nib = limb(q, v(0.05, 0.45, 0.0), v(0.50, 0.0, 0.0), 0.27, 0.27)
+                bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(foot, stem, 0.12), nib, 0.12)
+            }
+        }
+    }
+}
+
+/// Rounded box centred on the origin.
+@derive(Copy)
+priv struct Slab { half: bloodshot.V3, round: f32 }
+impl bloodshot.SdfField for Slab {
+    fn dist(s: Slab, p: bloodshot.V3) -> f32 { bloodshot.sdf_round_box(p, s.half, s.round) }
+}
+
+priv fn slab(half: bloodshot.V3, round: f32, cell: f32) -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let pad = v(cell, cell, cell).mul(2.0)
+    bloodshot.figure.mesh(Slab { half, round }, half.add(pad).mul(-1.0), half.add(pad), cell)?
+}
+
+/// Lines of code as glowing pills in one of three tones. Text starts at +X, the reader's left.
+@derive(Copy)
+priv struct Code { tone: u64 }
+priv const LINES: u64 = 11
+priv const LINE_GAP: f32 = 0.74
+
+impl bloodshot.SdfField for Code {
+    fn dist(c: Code, p: bloodshot.V3) -> f32 {
+        let best: f32 = 1.0e9
+        for row in 0..LINES {
+            let y = 3.70 - LINE_GAP * row.to_f32()
+            if std.f32.abs(p.y - y) > LINE_GAP { continue }
+            let depth = [0u64, 1u64, 2u64, 2u64, 3u64, 2u64, 1u64, 0u64, 0u64, 1u64, 1u64][row]
+            let x = 7.4 - 0.95 * depth.to_f32()
+            let words = 2 + (bloodshot.figure.hash01(row, 5u64) * 2.99).to_u64()
+            for w in 0..words {
+                let long = 0.7 + 2.3 * bloodshot.figure.hash01(row * 7 + w, 9u64)
+                let tone = (bloodshot.figure.hash01(row * 7 + w, 11u64) * 2.99).to_u64()
+                if tone == c.tone { best = std.f32.min(best, limb(p, v(x, y, 0.0), v(x - long, y, 0.0), 0.17, 0.17)) }
+                x -= long + 0.62
+            }
+        }
+        best
+    }
+}
+
+// ── Set ─────────────────────────────────────────────────────────────────────
+
+@derive(Copy)
+priv struct Desk {
+    top: bloodshot.MeshId
+    board: bloodshot.MeshId
+    keys: bloodshot.MeshId
+    bezel: bloodshot.MeshId
+    glass: bloodshot.MeshId
+    stand: bloodshot.MeshId
+    code: [bloodshot.MeshId; 3]
+    lamp: bloodshot.MeshId
+    mug: bloodshot.MeshId
+    bulb: bloodshot.MeshId
+}
+
+@derive(Copy)
+priv struct Clay {
+    torus: bloodshot.MeshId
+    cone: bloodshot.MeshId
+    braces: bloodshot.MeshId
+    cube: bloodshot.MeshId
+    ball: bloodshot.MeshId
+}
+
+@derive(Copy)
+priv struct Night {
+    pose: Pose
+    figure: bloodshot.figure.Figure
+    shirt: bloodshot.MeshId
+    collar: bloodshot.MeshId
+    arms: bloodshot.MeshId
+    headset: bloodshot.MeshId
+    chair: bloodshot.MeshId
+    desk: Desk
+    clay: Clay
+    panel: bloodshot.MeshId
+}
+
+priv fn matte(albedo: bloodshot.V3) -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo, roughness: 0.6, specular_weight: 0.5 }
+}
+
+priv fn glow(radiance: bloodshot.V3) -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo: v(0.0, 0.0, 0.0), emission: radiance, roughness: 0.6 }
+}
+
+priv const ORANGE: bloodshot.V3 = bloodshot.V3 { x: 0.80, y: 0.20, z: 0.035 }
+priv const CREAM: bloodshot.V3 = bloodshot.V3 { x: 0.86, y: 0.58, z: 0.34 }
+priv const RUST: bloodshot.V3 = bloodshot.V3 { x: 0.34, y: 0.050, z: 0.022 }
+priv const COAL: bloodshot.V3 = bloodshot.V3 { x: 0.016, y: 0.015, z: 0.016 }
+
+/// Centre of the monitor in desk space.
+priv const SCREEN: bloodshot.V3 = bloodshot.V3 { x: 1.0, y: -3.6, z: 15.0 }
+
+priv fn dress(d: Desk, mut s: bloodshot.Scene3D, room: bloodshot.Transform3D) {
+    s.instance(d.top, room.compose(bloodshot.Transform3D.at(v(-6.5, DESK_TOP - 0.4, 12.0))), matte(v(0.060, 0.026, 0.012)))
+    s.instance(d.board, room.compose(bloodshot.Transform3D.at(v(0.0, DESK_TOP + 0.18, 9.0))), matte(COAL))
+    s.instance(d.keys, room.compose(bloodshot.Transform3D.at(v(0.0, DESK_TOP + 0.42, 9.0))), matte(v(0.10, 0.085, 0.075)))
+    let screen = room.compose(bloodshot.Transform3D.at(SCREEN))
+    s.instance(d.bezel, screen, matte(COAL))
+    s.instance(d.glass, screen.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -0.36))), glow(v(0.030, 0.018, 0.012)))
+    let tones = [v(2.6, 0.95, 0.20), v(1.9, 1.35, 0.80), v(0.95, 0.20, 0.07)]
+    for i in 0..3 { s.instance(d.code[i], screen.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -0.44))), glow(tones[i])) }
+    s.instance(d.stand, room.compose(bloodshot.Transform3D.at(v(SCREEN.x, -9.4, 15.6))), matte(COAL))
+    s.instance(d.mug, room.compose(bloodshot.figure.turned(0.4, v(8.2, DESK_TOP, 9.2))), matte(CREAM))
+    let lamp = room.compose(bloodshot.figure.turned(0.5, v(-31.0, DESK_TOP, 8.0)))
+    s.instance(d.lamp, lamp, matte(ORANGE))
+    s.instance(d.bulb, lamp.compose(bloodshot.Transform3D.at(v(2.2, 9.65, 0.0))), glow(v(7.0, 3.4, 1.2)))
+}
+
+priv fn pose(at: bloodshot.V3, yaw: f32, pitch: f32, size: f32) -> bloodshot.Transform3D {
+    bloodshot.figure.turned(yaw, at).pitch(pitch).scaled(size, size, size)
+}
+
+/// Shapes in world space, growing as they drift from the monitor out to the left.
+priv fn drift(c: Clay, mut s: bloodshot.Scene3D) {
+    s.instance(c.ball, pose(v(-8.9, 1.9, 0.0), 0.0, 0.0, 0.42), matte(CREAM))
+    s.instance(c.cube, pose(v(-9.0, -1.4, 0.5), 0.6, 0.5, 0.62), matte(RUST))
+    s.instance(c.cone, pose(v(-10.8, 3.2, 0.0), 0.3, -0.5, 0.80), matte(ORANGE))
+    s.instance(c.braces, pose(v(-14.4, -0.6, 1.0), 0.35, 0.12, 1.25), matte(CREAM))
+    s.instance(c.torus, pose(v(-18.6, 3.0, 0.0), 0.5, 1.0, 1.10), matte(ORANGE))
+    s.instance(c.ball, pose(v(-20.4, -2.6, 1.0), 0.0, 0.0, 1.05), matte(RUST))
+    s.instance(c.cube, pose(v(-24.4, 1.0, 0.0), 0.7, 0.55, 1.15), matte(v(0.10, 0.052, 0.030)))
+}
+
+impl bloodshot.Painter for Night {
+    fn draw(n: Night, _sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("Header", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
+        let eye = v(-3.5, 8.0, 58.0)
+        let target = v(-3.5, -3.0, 0.0)
+        stage.scene3d.begin(
+            bloodshot.Camera3D { eye, target, focus_distance: eye.sub(target).length(), fov_y_deg: 19.0 }
+            bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(11u64), environment: v(0.0080, 0.0076, 0.0076)
+                // Thin haze. Only the spots and the haze light show in it, so the rest stays black.
+                air: bloodshot.Air3D { sigma_s: 0.0045, g: 0.25, distance: 120.0, steps: 48u32 } }
+        )
+        let room = bloodshot.figure.turned(DESK_YAW, SEAT)
+        let head = room.compose(n.pose.head)
+        n.figure.place(mut stage.scene3d, head)
+        stage.scene3d.instance(n.headset, head, bloodshot.Material3D { albedo: v(0.030, 0.030, 0.034), roughness: 0.42, specular_weight: 0.8 })
+        stage.scene3d.instance(n.shirt, room, bloodshot.figure.cloth_material())
+        stage.scene3d.instance(n.collar, room.compose(n.pose.chest), bloodshot.figure.cloth_material())
+        stage.scene3d.instance(n.arms, room, bloodshot.figure.skin_material())
+        stage.scene3d.instance(n.chair, room.compose(bloodshot.Transform3D.at(v(0.0, 0.0, HIPS.z))), matte(v(0.030, 0.022, 0.018)))
+        dress(n.desk, mut stage.scene3d, room)
+        drift(n.clay, mut stage.scene3d)
+
+        // Soft key from the camera side and a rim from each side.
+        let bust = SEAT.add(v(0.0, -2.0, 0.0))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(-14.0, 16.0, 34.0), v(0.0, -2.0, 0.0), 12.0, v(1.35, 0.92, 0.62))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(-44.0, 12.0, -12.0), v(-12.0, 0.0, 0.0), 10.0, v(8.0, 3.2, 0.85))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(30.0, 10.0, -9.0), bust, 9.0, v(10.0, 4.0, 1.05))
+        // In the haze: a faint shaft from behind the shoulder, the lamp's cone and the glow of the screen.
+        let shaft = bloodshot.Spot3D { center: v(28.0, 34.0, -18.0), aim: SEAT.add(v(0.0, -4.0, -4.0)), width: 1.5, height: 1.5, inner_deg: 2.0, outer_deg: 9.5 }
+        stage.scene3d.spot(n.panel, shaft.irradiance_at_aim(v(9.0, 3.5, 0.95)))
+        let bulb = room.point(v(-29.0, DESK_TOP + 9.0, 8.0))
+        let cone = bloodshot.Spot3D { center: bulb, aim: bulb.sub(v(0.0, 9.0, 0.0)), width: 0.8, height: 0.8, inner_deg: 18.0, outer_deg: 42.0 }
+        stage.scene3d.spot(n.panel, cone.irradiance_at_aim(v(24.0, 9.6, 2.7)))
+        let screen = room.compose(bloodshot.Transform3D.at(SCREEN.add(v(0.0, 0.0, -0.6))))
+        stage.scene3d.haze_light(n.panel, screen.origin, screen.x.mul(-15.0), screen.y.mul(8.0), v(6.5, 2.9, 1.0))
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade { bloom_threshold: 1.1, bloom_intensity: 0.05, bloom_radius_px: 26.0, star_intensity: 0.0 })
+    }
+}
+
+priv fn desk(mut g: bloodshot.Geometry3D) -> Desk needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let code = [bloodshot.MeshId { index: 0u32 }; 3]
+    for i in 0..3 { code[i] = g.add(bloodshot.figure.mesh(Code { tone: i }, v(-8.0, -4.4, -0.3), v(8.0, 4.4, 0.3), 0.03)?) }
+    Desk {
+        top: g.add(slab(v(28.5, 0.4, 7.5), 0.3, 0.08)?)
+        board: g.add(slab(v(4.95, 0.18, 2.05), 0.16, 0.04)?)
+        keys: g.add(bloodshot.figure.mesh(Form.Keys, v(-4.8, -0.3, -1.9), v(4.8, 0.3, 1.9), 0.03)?)
+        bezel: g.add(slab(v(8.7, 5.0, 0.36), 0.34, 0.05)?)
+        glass: g.add(slab(v(8.35, 4.65, 0.05), 0.05, 0.03)?)
+        stand: g.add(slab(v(1.0, 1.6, 0.3), 0.25, 0.05)?)
+        code
+        lamp: g.add(bloodshot.figure.mesh(Form.Lamp, v(-3.2, -0.3, -2.8), v(5.0, 11.8, 2.8), 0.035)?)
+        mug: g.add(bloodshot.figure.mesh(Form.Mug, v(-1.3, -0.2, -1.3), v(2.2, 2.4, 1.3), 0.025)?)
+        bulb: g.add(bloodshot.Mesh3D.sphere(0.62, 4))
+    }
+}
+
+priv fn study() -> bloodshot.Scene<Night> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let figure = bloodshot.figure.Figure.sculpt(mut g)?
+    let pose = seated()
+    let rig = Night {
+        pose
+        figure
+        shirt: g.add(bloodshot.figure.mesh(Shirt { pose }, v(-8.4, -18.0, -5.4), v(8.4, -1.0, 7.0), 0.04)?)
+        collar: g.add(bloodshot.figure.mesh(bloodshot.figure.Cloth.Collar, v(-3.0, -5.6, -3.0), v(3.0, -0.8, 3.0), 0.02)?)
+        arms: g.add(bloodshot.figure.mesh(Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 11.2), 0.03)?)
+        headset: g.add(bloodshot.figure.mesh(Form.Headset, v(-3.4, -2.5, -3.7), v(3.4, 1.2, 4.0), 0.02)?)
+        chair: g.add(bloodshot.figure.mesh(Form.Chair, v(-5.0, -17.2, -5.4), v(5.0, -8.0, -2.6), 0.04)?)
+        desk: desk(mut g)?
+        clay: Clay {
+            torus: g.add(bloodshot.figure.mesh(Form.Torus, v(-1.8, -0.7, -1.8), v(1.8, 0.7, 1.8), 0.025)?)
+            cone: g.add(bloodshot.figure.mesh(Form.Cone, v(-1.8, -1.4, -1.8), v(1.8, 1.6, 1.8), 0.025)?)
+            braces: g.add(bloodshot.figure.mesh(Form.Braces, v(-2.0, -2.0, -0.5), v(2.0, 2.0, 0.5), 0.02)?)
+            cube: g.add(slab(v(1.0, 1.0, 1.0), 0.28, 0.025)?)
+            ball: g.add(bloodshot.Mesh3D.sphere(1.0, 5))
+        }
+        panel: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Night shift")
+    seq.seek(bloodshot.ms(1000))
+    bloodshot.Scene<Night> {
+        title: "Header", duration_ns: bloodshot.ms(1000), rig, geometry: move g, audio: []
+        spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(WIDTH_PX), bloodshot.EvenPx(HEIGHT_PX))
+        tl: seq.compile_timeline()?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

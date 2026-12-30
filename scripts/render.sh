@@ -23,7 +23,7 @@ if [[ "$(git -C "$engine" rev-parse -q --verify HEAD || true)" != "$BLOODSHOT_SH
 fi
 
 mkdir -p "$engine/src/examples/studies"
-cp "$source" "$engine/src/examples/studies/$name.blood"
+cp "$root"/shared/*.blood "$source" "$engine/src/examples/studies/"
 
 cd "$engine"
 ./scripts/bloodshot setup
