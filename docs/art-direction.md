@@ -12,10 +12,24 @@
 
 - Dark brown cropped hair with a fade, and a full beard.
 - Broad build: sturdy neck, full chest and middle, thick arms. Never slim.
-- The neck is short and narrower than the head, and slopes into round shoulders about twice as wide as the head. It bends at its base (`bloodshot.body.nod`), so it stays inside the collar.
+- The neck is short and narrower than the head. It bends at its base (`bloodshot.body.nod`), so it stays inside the collar.
 - Plain black short-sleeved shirt with a collar.
-- Black open-ear, bone-conduction headset: pads on the cheekbones, hooks over the ears, a band behind the neck and a boom microphone. The ears stay visible. No logo.
+- Black open-ear, bone-conduction headset: pads on the cheekbones, hooks over the ears, a band behind the neck and a boom microphone. The ears stay visible. No logo. It is a flag on the head (`Figure.sculpt`): on in the scenes, off in the portrait and the favicon.
 - Poses are relaxed and asymmetric: leaning, resting on an elbow, head slightly tilted.
+
+### Shapes
+
+These are the defaults for the character in every scene. [avatar.png](../avatar/avatar.png) shows them best.
+
+- **Few and soft:** each part is one simple clay form that still reads at avatar size. Add no muscles, joints, wrinkles or other anatomy. If something looks off, make a shape simpler or softer, not more detailed.
+- **Arms:** one soft tube with an even taper. It bends in an arc, never in a pointed elbow, and has no bulges.
+- **Shoulders:** low and close to the body, about twice as wide as the head. They flow out of the collar in one round slope and never stand up like pads.
+- **Hands:** small and simple, with short, thick fingers.
+- **Edges of the shirt:** thick and round, with a rolled collar and rolled sleeve hems.
+- **Head:** the head, hair, beard and face are settled. Change them only when asked for that exact part.
+- **One body:** sizes and bone lengths live in `shared/body.blood`. A scene sets the pose, never the body. The header is the one exception and still draws its own older body.
+
+The way the body is built follows the figure on [joshwcomeau.com](https://www.joshwcomeau.com/). Borrow only the construction. The face, the proportions and the palette are our own.
 
 ## Modelling
 
@@ -25,6 +39,13 @@
 ## Process
 
 When a request is about mood or taste, show a draft and name your reading of it before the final render.
+
+For a change to the character:
+
+1. Change one thing at a time and render a draft of the avatar.
+2. Look at it from all sides, for example with `./scripts/render.sh --draft avatar 24` for the back. The avatar has 48 views.
+3. Show the draft beside the committed image and wait for approval.
+4. Render every scene that shares the body: avatar, card, 404 page and portrait, with `portrait/turnaround.png` from frames 218, 188, 158 and 98. Then run `./scripts/animate.sh avatar` and `./scripts/web.sh`.
 
 ## X header
 

@@ -12,26 +12,18 @@ priv const HERO_YAW: f32 = -0.42
 /// The turn runs round this point, between the back and the hands.
 priv const PIVOT: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: 2.4 }
 
-/// The shirt, cut flat where it meets the ledge.
-@derive(Copy)
-priv struct Bust { shirt: bloodshot.body.Shirt }
-impl bloodshot.SdfField for Bust {
-    fn dist(b: Bust, p: bloodshot.V3) -> f32 { bloodshot.sdf_smax_cubic(b.shirt.dist(p), LEDGE - p.y, 0.3) }
-}
-
-priv fn leaning() -> bloodshot.body.Pose {
-    let hips = bloodshot.Transform3D.at(bloodshot.body.HIPS)
-    let chest = hips.compose(bloodshot.body.tilted(-0.05)).pitch(0.20).compose(bloodshot.Transform3D.at(v(0.0, -bloodshot.body.HIPS.y, 0.0)))
+priv fn leaning() -> bloodshot.body.Pose fails { bloodshot.Error } {
+    let chest = bloodshot.body.bent(-0.05, 0.20)
     // The left hand holds the mug, thumb up.
-    let left = bloodshot.body.Arm {
-        shoulder: chest.point(bloodshot.body.shoulder(1.0)), elbow: v(6.0, -9.7, 4.2)
-        hand: bloodshot.body.hand_at(v(4.3, -6.9, 7.2), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), thumb: -1.0, curl: 0.42
-    }
+    let left = bloodshot.body.Arm.reach(
+        chest, bloodshot.body.shoulder(1.0), v(6.4, -12.0, 3.6)
+        bloodshot.body.hand_at(v(4.4, -6.9, 8.1), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), 0.42
+    )?
     // The right forearm lies across the front.
-    let right = bloodshot.body.Arm {
-        shoulder: chest.point(bloodshot.body.shoulder(-1.0)), elbow: v(-5.4, -9.7, 4.6)
-        hand: bloodshot.body.hand_at(v(0.3, -10.1, 7.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0)), thumb: 1.0, curl: 0.12
-    }
+    let right = bloodshot.body.Arm.reach(
+        chest, bloodshot.body.shoulder(-1.0), v(-6.0, -10.4, 3.5)
+        bloodshot.body.hand_at(v(-0.6, -10.1, 6.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0)), 0.12
+    )?
     bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.12, -0.12, 0.0), arms: [left, right] }
 }
 
@@ -42,7 +34,6 @@ priv struct Toy {
     shirt: bloodshot.MeshId
     collar: bloodshot.MeshId
     arms: bloodshot.MeshId
-    headset: bloodshot.MeshId
     mug: bloodshot.MeshId
     panel: bloodshot.MeshId
     floor: bloodshot.MeshId
@@ -58,7 +49,6 @@ impl bloodshot.Painter for Toy {
         let root = bloodshot.figure.turned(HERO_YAW + turn, v(0.0, -LEDGE, 0.0)).compose(bloodshot.Transform3D.at(PIVOT.mul(-1.0)))
         let head = root.compose(t.pose.head)
         t.figure.place(mut stage.scene3d, head, pass)
-        stage.scene3d.instance(t.headset, head, bloodshot.studio.finish(pass, bloodshot.body.headset_material()))
         stage.scene3d.instance(t.shirt, root, bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
         stage.scene3d.instance(t.collar, root.compose(t.pose.chest), bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
         stage.scene3d.instance(t.arms, root, bloodshot.studio.finish(pass, bloodshot.figure.skin_material()))
@@ -72,14 +62,13 @@ impl bloodshot.Painter for Toy {
 
 priv fn study() -> bloodshot.Scene<Toy> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let pose = leaning()
+    let pose = leaning()?
     let rig = Toy {
         pose
-        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED)?
-        shirt: g.add(bloodshot.figure.mesh(Bust { shirt: bloodshot.body.Shirt { pose } }, v(-8.6, -10.8, -5.4), v(8.6, -1.0, 7.0), 0.04)?)
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED, true)?
+        shirt: g.add(bloodshot.figure.mesh(bloodshot.body.Bust { shirt: bloodshot.body.Shirt { pose }, floor: LEDGE }, v(-8.6, -10.8, -5.4), v(8.6, -1.0, 7.0), 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
-        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 11.2), 0.03)?)
-        headset: g.add(bloodshot.body.headset()?)
+        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 12.2), 0.03)?)
         mug: g.add(bloodshot.desk.mug()?)
         panel: g.add(bloodshot.Mesh3D.panel())
         floor: g.add(bloodshot.studio.floor()?)
