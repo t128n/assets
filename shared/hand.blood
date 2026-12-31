@@ -173,6 +173,21 @@ pub fn Grip.resting(open: Grip, shut: Grip, hand: bloodshot.Transform3D, y: f32,
     open.closed(shut, Level {}, bloodshot.body.seen_from(hand, bloodshot.Transform3D.at(v(0.0, y, 0.0))), side)
 }
 
+// ── Colour ──────────────────────────────────────────────────────────────────
+
+/// Warmth of the skin in [0, 1]: knuckles, middle joints and fingertips.
+pub fn Grip.flush(g: Grip, at: bloodshot.V3, side: f32) -> f32 {
+    if at.length() > SPAN { return 0.0 }
+    let p = v(at.x * side, at.y, at.z)
+    let digits = [g.fingers[0].digit(0), g.fingers[1].digit(1), g.fingers[2].digit(2), g.fingers[3].digit(3), g.thumb.digit()]
+    let warm: f32 = 0.0
+    for d in digits {
+        // Only the back of a knuckle is warm, not the palm under it.
+        for j in 0..4 { warm = std.f32.max(warm, [0.55f32, 0.50f32, 0.20f32, 0.60f32][j] * bloodshot.figure.step(0.46, 0.10, p.sub(d.at[j].add(v(0.0, if j < 2 { 0.16 } else { 0.0 }, 0.0))).length())) }
+    }
+    warm
+}
+
 // ── Form ────────────────────────────────────────────────────────────────────
 
 /// Radius round the origin that holds the whole hand.

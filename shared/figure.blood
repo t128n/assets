@@ -209,13 +209,13 @@ priv fn arc(p: bloodshot.V3) -> f32 { HEAD_RADIUS * std.f32.atan2(p.x, p.z) }
 /// The line runs over the ear, drops behind it and squares off at the nape.
 priv fn crop(p: bloodshot.V3) -> f32 {
     let u = std.f32.abs(arc(p))
-    let low = profile([pt(2.0, 0.25), pt(3.1, 0.20), pt(4.0, 0.15), pt(5.5, -2.22)], u)
-    let fade = profile([pt(3.6, 1.95), pt(5.2, 0.35)], u)
+    let low = profile([pt(2.0, 0.25), pt(3.1, 0.20), pt(4.0, 0.10), pt(5.5, -2.50)], u)
+    let fade = profile([pt(3.6, 2.00), pt(5.2, 0.95)], u)
     step(low, low + fade, p.y)
 }
 
-/// Beard length in [0, 1]: grows out of the sideburn, ends in front of the ear.
-priv fn beard(p: bloodshot.V3) -> f32 { step(0.05, -1.15, p.y) * step(1.18, 1.36, p.z) }
+/// Beard length in [0, 1]: grows out of the sideburn and thins out toward the ear.
+priv fn beard(p: bloodshot.V3) -> f32 { step(0.05, -1.15, p.y) * step(0.62, 1.62, p.z) }
 
 /// Hair has volume only above this share of its full length. Below it, it is pigment on skin.
 priv const CROPPED: f32 = 0.70
@@ -229,19 +229,29 @@ priv fn stubble(line: Hairline, p: bloodshot.V3, chest: bloodshot.Transform3D) -
     if top <= 0.0 && low <= 0.0 { return 0.0 }
     let u = std.f32.abs(arc(p))
     let bare = std.f32.min(line.off_face(u, p.y), line.off_mouth(u, p.y))
-    std.f32.pow(ui.clamp01(std.f32.max(top, low) / CROPPED), 0.8) * step(-0.02, 0.02, bare)
+    std.f32.pow(ui.clamp01(std.f32.max(top, low) / CROPPED), 0.8) * step(-0.09, 0.10, bare)
 }
 
-/// A coat of hair on `skin`, `depth` thick at full length and absent where it is only cropped roots.
-priv fn coat(skin: f32, length: f32, depth: f32) -> f32 {
-    std.f32.max(skin - mix(-0.02, depth, volume(length)), CROPPED - length)
+/// A coat of hair on `skin`, `depth` thick at full length. It thins out toward cropped roots and
+/// toward the edge of the hair, which lies `inset` away, and dives under the skin there.
+priv fn coat(skin: f32, length: f32, inset: f32, depth: f32) -> f32 {
+    let thick = mix(-0.05, depth, volume(length) * step(-0.02, 0.24, inset))
+    std.f32.max(skin - thick, std.f32.max(0.3 * (CROPPED - length), -0.8 * (inset + 0.04)))
 }
+
+/// Locks of the fringe: middle, size and turn. No two are alike.
+priv const LOCKS: [[f32; 4]; 6] = [
+    [-1.66, 2.38, 0.50, 0.30], [-1.02, 2.31, 0.62, 0.46], [-0.28, 2.36, 0.56, 0.30]
+    [0.36, 2.29, 0.66, 0.50], [1.08, 2.36, 0.54, 0.34], [1.64, 2.41, 0.46, 0.20]
+]
 
 /// One fringe lock: a flat ellipsoid lying on the forehead, combed to the side.
-priv fn lock(u: f32, y: f32, h: f32, centre: f32) -> f32 {
-    let du = u - centre
-    let dy = y - 2.33
-    blob(v(0.93 * du - 0.37 * dy, 0.37 * du + 0.93 * dy, h - 0.05), v(0.66, 0.36, 0.21), 2.2)
+priv fn lock(u: f32, y: f32, h: f32, l: [f32; 4]) -> f32 {
+    let du = u - l[0]
+    let dy = y - l[1]
+    let c = std.f32.cos(l[3])
+    let s = std.f32.sin(l[3])
+    blob(v(c * du - s * dy, s * du + c * dy, h - 0.05), v(l[2], 0.56 * l[2], 0.19), 2.2)
 }
 
 priv fn hair(line: Hairline, p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 {
@@ -251,17 +261,17 @@ priv fn hair(line: Hairline, p: bloodshot.V3, chest: bloodshot.Transform3D) -> f
     let u = arc(p)
     let bare = line.off_face(std.f32.abs(u), p.y)
     // Cap: thickness follows the crop, so the fade sinks into the scalp.
-    let cap = bloodshot.sdf_smax_cubic(coat(grown, crop(p), 0.22), -bare, 0.14)
+    let cap = coat(grown, crop(p), bare, 0.22)
     let fringe: f32 = 1.0e9
     if p.z > 0.3 && p.y > 1.2 {
-        for i in 0..4 { fringe = std.f32.min(fringe, lock(u, p.y, grown, -1.50 + 1.0 * i.to_f32())) }
+        for l in LOCKS { fringe = bloodshot.sdf_smin_cubic(fringe, lock(u, p.y, grown, l), 0.05) }
     }
-    let top = bloodshot.sdf_smin_cubic(cap, fringe, 0.05)
+    let top = bloodshot.sdf_smin_cubic(cap, fringe, 0.10)
     // Beard: fuller on the chin and the moustache.
     let face = skull(p)
     let full = 0.15 + 0.05 * step(1.5, 0.3, std.f32.abs(u))
     let mask = line.off_mouth(std.f32.abs(u), p.y)
-    let chin = bloodshot.sdf_smax_cubic(coat(face, beard(p), full), -std.f32.min(bare, mask), 0.16)
+    let chin = coat(face, beard(p), std.f32.min(bare, mask), full)
     std.f32.max(std.f32.min(top, chin), -(grown + 0.3))
 }
 
@@ -423,17 +433,45 @@ priv fn steep_mesh<F: bloodshot.SdfField + std.Copy>(field: F, lo: bloodshot.V3,
     m
 }
 
-priv fn skin_paint(line: Hairline, points: [bloodshot.V3], chest: bloodshot.Transform3D, span: Span) -> Vec<bloodshot.Paint3D> {
-    // Square roots of the tints: the mix is then even to the eye.
-    let shaved = v(0.20, 0.23, 0.29)
-    let clean = v(1.0, 1.0, 1.0)
-    let out = Vec.with_capacity<bloodshot.Paint3D>(span.to - span.from)
-    for i in span.from..span.to {
-        let p = points[i]
-        let t = clean.lerp(shaved, stubble(line, p, chest))
-        out.push(bloodshot.Paint3D { tint: v(t.x * t.x, t.y * t.y, t.z * t.z), source: p })
+/// Warmth of the skin in [0, 1], where blood runs close under it: nose, ears and cheeks.
+priv fn flush(p: bloodshot.V3) -> f32 {
+    let nose = step(1.05, 0.30, p.sub(v(0.0, -0.78, 3.55)).length())
+    let ear = step(1.25, 0.70, ear_space(p).length())
+    let cheek = step(0.95, 0.10, v(std.f32.abs(arc(p)) - 1.52, p.y + 0.82, 0.0).length()) * step(1.0, 1.6, p.z)
+    ui.clamp01(0.70 * nose + 0.28 * ear + 0.45 * cheek)
+}
+
+/// Tint of the skin where it is `warm`, from 0 to 1.
+pub fn blush(warm: f32) -> bloodshot.V3 { v(1.0, mix(1.0, 0.70, warm), mix(1.0, 0.62, warm)) }
+
+/// What the colour of a surface is multiplied by at each point.
+pub trait Tint {
+    fn at(t: Self, p: bloodshot.V3) -> bloodshot.V3
+}
+
+@derive(Copy)
+priv struct HeadTint { line: Hairline, chest: bloodshot.Transform3D }
+impl Tint for HeadTint {
+    fn at(h: HeadTint, p: bloodshot.V3) -> bloodshot.V3 {
+        // Square roots of the tints: the mix is then even to the eye.
+        let t = v(1.0, 1.0, 1.0).lerp(v(0.20, 0.23, 0.29), stubble(h.line, p, h.chest))
+        let b = blush(flush(p))
+        v(t.x * t.x * b.x, t.y * t.y * b.y, t.z * t.z * b.z)
     }
-    out
+}
+
+/// Adds `m`, tinted point by point.
+pub fn paint<T: Tint + std.Copy>(mut g: bloodshot.Geometry3D, move m: bloodshot.Mesh3D, tint: T)
+    -> bloodshot.MeshId needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let parts = spans(m.positions.len())
+    let painted = std.tasks.par_map(parts.view_of()) { s =>
+        let out = Vec.with_capacity<bloodshot.Paint3D>(s.to - s.from)
+        for i in s.from..s.to { out.push(bloodshot.Paint3D { tint: tint.at(m.positions[i]), source: m.positions[i] }) }
+        out
+    }
+    let tone = Vec.with_capacity<bloodshot.Paint3D>(m.positions.len())
+    for part in painted { for p in part { tone.push(p) } }
+    g.painted_mesh(move m, tone.view_of())?
 }
 
 /// Combing direction: away from the crown on the scalp, down on the beard, outward on the brows.
@@ -448,33 +486,85 @@ priv fn comb(p: bloodshot.V3, n: bloodshot.V3, brows: bool) -> bloodshot.V3 {
     want.sub(n.mul(want.dot(n))).unit()
 }
 
-/// Short fibres rooted on the outside of `m`, thinning out with the crop.
-priv fn fur(m: bloodshot.Mesh3D, per_unit: f32, brows: bool, chest: bloodshot.Transform3D) -> bloodshot.Groom3D fails { bloodshot.Error } {
-    let g = bloodshot.Groom3D { strand_dye: true }
-    let zero = v(0.0, 0.0, 0.0)
-    for t in 0..(m.indices.len() / 3) {
+/// One short fibre, from the root over a bend to the tip.
+@derive(Copy)
+priv struct Fibre { seed: u64, root: bloodshot.V3, bend: bloodshot.V3, tip: bloodshot.V3 }
+
+@derive(Copy)
+priv enum Coat { Hair, Stubble, Brow }
+
+/// Middle of the clump that `p` belongs to: the nearest of a cloud of points, one at random in
+/// each cell of a grid, so the grid itself does not show.
+priv fn clump(p: bloodshot.V3) -> bloodshot.V3 {
+    let size: f32 = 0.19
+    let q = p.mul(1.0 / size)
+    let best = q
+    let near: f32 = 1.0e9
+    for i in 0..27 {
+        let x = std.f32.floor(q.x) + (i % 3).to_f32() - 1.0
+        let y = std.f32.floor(q.y) + ((i / 3) % 3).to_f32() - 1.0
+        let z = std.f32.floor(q.z) + (i / 9).to_f32() - 1.0
+        let id = ((x + 64.0) * 16384.0 + (y + 64.0) * 128.0 + z + 64.0).to_u64()
+        let c = v(x + hash01(id, 11u64), y + hash01(id, 12u64), z + hash01(id, 13u64))
+        let d = c.sub(q).length()
+        if d < near { near = d; best = c }
+    }
+    best.mul(size)
+}
+
+/// Fibres on the triangles of `span`, `per_unit` to a unit of area. They thin out with the crop,
+/// differ in length, lean together in clumps, and a few stand off as strays.
+priv fn fibres(line: Hairline, m: bloodshot.Mesh3D, per_unit: f32, kind: Coat, chest: bloodshot.Transform3D, span: Span) -> Vec<Fibre> {
+    let out: Vec<Fibre> = []
+    for t in span.from..span.to {
         let i = m.indices[3 * t].to_u64()
         let a = m.positions[i]
         let b = m.positions[m.indices[3 * t + 1].to_u64()]
         let c = m.positions[m.indices[3 * t + 2].to_u64()]
-        if scalp(a, chest) < 0.0 { continue }
-        let length = if brows { 1.0 } else { volume(std.f32.max(crop(a), beard(a))) }
-        let area = 0.5 * b.sub(a).cross(c.sub(a)).length()
-        if hash01(t, 1u64) > area * per_unit * length { continue }
+        let chance = 0.5 * b.sub(a).cross(c.sub(a)).length() * per_unit
+        if hash01(t, 1u64) > chance { continue }
+        let length = match kind {
+            .Hair => if scalp(a, chest) < 0.0 { 0.0 } else { mix(0.45, 1.0, volume(std.f32.max(crop(a), beard(a)))) }
+            .Stubble => 0.42 * stubble(line, a, chest)
+            .Brow => 0.62
+        }
+        if hash01(t, 5u64) * 0.42 > length { continue }
         let n = m.normals[i]
-        let along = comb(a, n, brows)
-        let stray = 2.0 * (hash01(t, 2u64) - 0.5)
-        let flow = along.mul(std.f32.cos(stray)).add(n.cross(along).mul(std.f32.sin(stray)))
-        let len = 0.060 * (0.65 + 0.7 * hash01(t, 3u64)) * mix(0.35, 1.0, length)
-        let k0 = bloodshot.HairKnot3D { center: a.sub(n.mul(0.01)), side_n: zero, side_b: zero, v: 0.0 }
-        let k1 = bloodshot.HairKnot3D { center: a.add(n.mul(0.26 * len)).add(flow.mul(0.45 * len)), side_n: zero, side_b: zero, v: 0.5 }
-        let k2 = bloodshot.HairKnot3D { center: a.add(n.mul(0.32 * len)).add(flow.mul(len)), side_n: zero, side_b: zero, v: 1.0 }
-        let knots = [k0, k1, k2]
-        g.guide(bloodshot.HairGuide3D {
-            seed: t.to_u32(), count: 1u32, radius: 0.0030, clump: 0.0, frizz: 0.0, flyaways: 0.0, taper: 0.5, trim: 0.0
-        }, knots, knots)?
+        let along = comb(a, n, match kind { .Brow => true, _ => false })
+        let lean = 1.5 * (hash01(t, 2u64) - 0.5)
+        let flow = along.mul(std.f32.cos(lean)).add(n.cross(along).mul(std.f32.sin(lean)))
+        // Most fibres are short and a few are long.
+        let vary = hash01(t, 3u64)
+        let stray = hash01(t, 4u64) < 0.02
+        let len = 0.100 * length * (0.45 + 0.95 * vary * vary) * (if stray { 1.7 } else { 1.0 })
+        let rise: f32 = if stray { 0.75 } else { 0.36 }
+        let tip = a.add(n.mul(rise * len)).add(flow.mul(len))
+        let home = clump(a).add(along.mul(0.8 * len))
+        let pull = home.sub(tip)
+        let gather = pull.sub(n.mul(pull.dot(n))).mul(if stray { 0.0 } else { 0.50 * hash01(t, 6u64) * length })
+        out.push(Fibre { seed: t, root: a.sub(n.mul(0.01)), bend: a.add(n.mul(0.62 * rise * len)).add(flow.mul(0.45 * len)).add(gather.mul(0.3)), tip: tip.add(gather) })
     }
-    g
+    out
+}
+
+/// Grows a coat on the outside of `m`.
+priv fn grow(mut g: bloodshot.Groom3D, line: Hairline, m: bloodshot.Mesh3D, per_unit: f32, kind: Coat, chest: bloodshot.Transform3D)
+    needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let zero = v(0.0, 0.0, 0.0)
+    let parts = spans(m.indices.len() / 3)
+    let grown = std.tasks.par_map(parts.view_of()) { s => fibres(line, m, per_unit, kind, chest, s) }
+    for part in grown {
+        for f in part {
+            let knots = [
+                bloodshot.HairKnot3D { center: f.root, side_n: zero, side_b: zero, v: 0.0 }
+                bloodshot.HairKnot3D { center: f.bend, side_n: zero, side_b: zero, v: 0.5 }
+                bloodshot.HairKnot3D { center: f.tip, side_n: zero, side_b: zero, v: 1.0 }
+            ]
+            g.guide(bloodshot.HairGuide3D {
+                seed: f.seed.to_u32(), count: 1u32, radius: 0.0032, clump: 0.0, frizz: 0.0, flyaways: 0.0, taper: 0.6, trim: 0.0
+            }, knots, knots)?
+        }
+    }
 }
 
 // ── Figure ──────────────────────────────────────────────────────────────────
@@ -491,7 +581,6 @@ pub struct Figure {
     /// The dark between parted lips.
     priv gap: Option<bloodshot.MeshId>
     priv fur: bloodshot.MeshId
-    priv brow_fur: bloodshot.MeshId
 }
 
 /// The head with the expression `face`, on a neck that reaches down to `chest`, body space seen
@@ -506,20 +595,20 @@ pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, face: Face, chest: bloodshot.T
     let lip = steep_mesh(Head { line, part: .Lip, face, chest }, v(-3.2, -2.4, 0.0), v(3.2, -1.0, 3.5), 0.010, 3.0)?
     let glint = steep_mesh(Head { line, part: .Glint, face, chest }, v(-1.6, -0.4, 1.8), v(1.6, 0.4, 3.2), 0.006, 3.0)?
     let gap: Option<bloodshot.MeshId> = if face.mouth.open > 0.0 { .Some(g.add(steep_mesh(Head { line, part: .Gap, face, chest }, v(-1.0, -2.6, 1.8), v(1.0, -1.4, 3.4), 0.010, 3.0)?)) } else { .None }
-    let locks = fur(hair, 9000.0, false, chest)?
-    let brow_locks = fur(brow, 9000.0, true, chest)?
-    let parts = spans(skin.positions.len())
-    let painted = std.tasks.par_map(parts.view_of()) { s => skin_paint(line, skin.positions, chest, s) }
-    let tone = Vec.with_capacity<bloodshot.Paint3D>(skin.positions.len())
-    for part in painted { for p in part { tone.push(p) } }
+    let fur = bloodshot.Groom3D { strand_dye: true }
+    grow(mut fur, line, hair, 9000.0, .Hair, chest)?
+    // Stubble fills the fade, so the hair has no edge.
+    grow(mut fur, line, skin, 5000.0, .Stubble, chest)?
+    grow(mut fur, line, brow, 9000.0, .Brow, chest)?
     Figure {
-        skin: g.painted_mesh(move skin, tone.view_of())?, hair: g.add(move hair), brow: g.add(move brow)
-        eye: g.add(move eye), glint: g.add(move glint), lip: g.add(move lip), gap, fur: g.groom(move locks)?, brow_fur: g.groom(move brow_locks)?
+        skin: paint(mut g, move skin, HeadTint { line, chest })?, hair: g.add(move hair), brow: g.add(move brow)
+        eye: g.add(move eye), glint: g.add(move glint), lip: g.add(move lip), gap, fur: g.groom(move fur)?
     }
 }
 
+/// Clay that lets a little light in, most of it red.
 pub fn skin_material() -> bloodshot.Material3D {
-    bloodshot.Material3D { albedo: v(0.95, 0.31, 0.108), roughness: 0.62, specular_weight: 0.5 }
+    bloodshot.Material3D { albedo: v(0.95, 0.31, 0.108), roughness: 0.62, specular_weight: 0.5, subsurface_radius: v(0.22, 0.075, 0.035) }
 }
 
 pub fn cloth_material() -> bloodshot.Material3D {
@@ -537,7 +626,6 @@ pub fn Figure.place(f: Figure, mut s: bloodshot.Scene3D, head: bloodshot.Transfo
     s.instance(f.brow, head, brown)
     let strand = bloodshot.studio.finish(pass, bloodshot.Material3D { fiber: true, albedo: v(0.044, 0.026, 0.017), roughness: 0.7 })
     s.instance(f.fur, head, strand)
-    s.instance(f.brow_fur, head, strand)
     s.instance(f.eye, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.012, 0.010, 0.009), roughness: 0.45, specular_weight: 0.5 }))
     s.instance(f.glint, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.9, 0.86, 0.80), emission: v(0.55, 0.50, 0.44), roughness: 0.5 }))
     s.instance(f.lip, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.19, 0.030, 0.014), roughness: 0.6 }))

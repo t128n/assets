@@ -107,7 +107,7 @@ priv fn study() -> bloodshot.Scene<Evening> needs { std.tasks.Tasks } fails { bl
         figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.smirk(), body.chest_from_head())?
         shirt: g.add(body.shirt_mesh(-14.0, 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
-        arms: g.add(body.arms_mesh(0.03)?)
+        arms: body.arms(mut g, 0.03)?
         headset: g.add(bloodshot.body.headset()?)
         top: g.add(bloodshot.desk.slab(v(20.0, 0.4, 10.5), 0.3, 0.08)?)
         base: g.add(bloodshot.desk.slab(v(3.9, 0.17, 2.7), 0.15, 0.03)?)

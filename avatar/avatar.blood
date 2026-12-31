@@ -80,7 +80,7 @@ priv fn study() -> bloodshot.Scene<Toy> needs { std.tasks.Tasks } fails { bloods
         figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.smirk(), body.chest_from_head())?
         shirt: g.add(body.shirt_mesh(LEDGE, 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
-        arms: g.add(body.arms_mesh(0.03)?)
+        arms: body.arms(mut g, 0.03)?
         headset: g.add(bloodshot.body.headset()?)
         mug: g.add(bloodshot.desk.mug()?)
         panel: g.add(bloodshot.Mesh3D.panel())

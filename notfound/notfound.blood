@@ -196,7 +196,7 @@ priv fn study() -> bloodshot.Scene<Search> needs { std.tasks.Tasks } fails { blo
         figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.puzzled(), body.chest_from_head())?
         shirt: g.add(body.shirt_mesh(0.0, 0.045)?)
         collar: g.add(bloodshot.body.collar()?)
-        arms: g.add(body.arms_mesh(0.04)?)
+        arms: body.arms(mut g, 0.04)?
         trousers: g.add(body.trousers_mesh(0.05)?)
         shoes: g.add(body.shoes_mesh(0.03)?)
         headset: g.add(bloodshot.body.headset()?)

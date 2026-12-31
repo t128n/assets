@@ -147,7 +147,7 @@ priv fn study() -> bloodshot.Scene<Night> needs { std.tasks.Tasks } fails { bloo
         figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.focused(), body.chest_from_head())?
         shirt: g.add(body.shirt_mesh(-18.0, 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
-        arms: g.add(body.arms_mesh(0.03)?)
+        arms: body.arms(mut g, 0.03)?
         headset: g.add(bloodshot.body.headset()?)
         chair: g.add(bloodshot.figure.mesh(bloodshot.desk.Prop.Chair, v(-5.0, -17.2, -5.4), v(5.0, -8.0, -2.6), 0.04)?)
         desk: bloodshot.desk.Desk.build(mut g)?

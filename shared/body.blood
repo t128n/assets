@@ -252,10 +252,26 @@ priv fn mesh_round<F: bloodshot.SdfField + std.Copy>(field: F, points: [bloodsho
     bloodshot.figure.mesh(field, lo.sub(edge), hi.add(edge), cell)?
 }
 
-pub fn Skeleton.arms_mesh(s: Skeleton, cell: f32) -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+/// Warm knuckles, fingertips and elbows.
+@derive(Copy)
+priv struct ArmTint { body: Skeleton }
+impl bloodshot.figure.Tint for ArmTint {
+    fn at(t: ArmTint, p: bloodshot.V3) -> bloodshot.V3 {
+        let warm: f32 = 0.0
+        for a in t.body.arms {
+            let elbow = p.sub(a.bones.joint.add(a.bones.out.mul(0.8))).length()
+            warm = std.f32.max(warm, std.f32.max(0.45 * bloodshot.figure.step(1.2, 0.2, elbow), a.grip.flush(local(a.hand, p), a.side)))
+        }
+        bloodshot.figure.blush(warm)
+    }
+}
+
+/// Adds both bare arms, hands included.
+pub fn Skeleton.arms(s: Skeleton, mut g: bloodshot.Geometry3D, cell: f32) -> bloodshot.MeshId needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let l = s.arms[0]
     let r = s.arms[1]
-    mesh_round(Arms { body: s }, [l.bones.root, l.bones.joint, l.hand.origin, r.bones.root, r.bones.joint, r.hand.origin], 3.1, cell)?
+    let skin = mesh_round(Arms { body: s }, [l.bones.root, l.bones.joint, l.hand.origin, r.bones.root, r.bones.joint, r.hand.origin], 3.1, cell)?
+    bloodshot.figure.paint(mut g, move skin, ArmTint { body: s })?
 }
 
 /// The shirt, cut flat at the height `floor` of stage space for a body that ends there.
