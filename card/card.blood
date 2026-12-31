@@ -21,10 +21,10 @@ priv fn stance() -> bloodshot.body.Stance {
     let keys = HINGE.y + 0.05
     let l = bloodshot.body.hand_at(v(2.0, keys + 1.0, 7.5), v(-0.30, -0.26, 1.0), v(0.0, 1.0, 0.1))
     let r = bloodshot.body.hand_at(v(-2.0, keys + 1.0, 7.3), v(0.30, -0.26, 1.0), v(0.0, 1.0, 0.1))
-    let left = bloodshot.body.Reach { hand: l, elbow: v(1.0, -0.8, -0.2), grip: bloodshot.hand.lifted().resting(bloodshot.hand.bent(), l, keys, -1.0) }
-    let right = bloodshot.body.Reach { hand: r, elbow: v(-1.0, -0.8, -0.2), grip: bloodshot.hand.lifted().resting(bloodshot.hand.bent(), r, keys, 1.0) }
+    let left = bloodshot.body.Reach { hand: l, elbow: v(0.6, -1.0, 0.0), lift: -0.10, grip: bloodshot.hand.lifted().resting(bloodshot.hand.bent(), l, keys, -1.0) }
+    let right = bloodshot.body.Reach { hand: r, elbow: v(-0.6, -1.0, 0.0), grip: bloodshot.hand.lifted().resting(bloodshot.hand.bent(), r, keys, 1.0) }
     bloodshot.body.Stance {
-        pelvis: bloodshot.body.Turn { pitch: -0.12 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.43, tilt: 0.03 })
+        pelvis: bloodshot.body.Turn { pitch: -0.12 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.50, tilt: 0.03 })
         neck: bloodshot.body.Turn { pitch: -0.10, tilt: 0.03, yaw: 0.12 }, head: bloodshot.body.Turn { pitch: -0.06, tilt: 0.04, yaw: 0.14 }
         arms: [left, right], rest: bloodshot.desk.TOP
     }

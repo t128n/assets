@@ -31,19 +31,19 @@ priv fn stance() -> bloodshot.body.Stance {
         grip: bloodshot.hand.open().closed(bloodshot.hand.fist(), Form.Torch, torch(), -1.0)
     }
     // The right arm props the chest up on a flat hand.
-    let flat = bloodshot.body.hand_at(v(-5.0, 0.34, 4.4), v(-0.10, 0.0, 1.0), v(0.0, 1.0, 0.0))
+    let flat = bloodshot.body.hand_at(v(-4.1, 0.30, 4.6), v(-0.12, 0.0, 1.0), v(0.0, 1.0, 0.0))
     let right = bloodshot.body.Reach {
         hand: flat, elbow: v(-0.6, 0.0, -1.0), grip: bloodshot.hand.fanned().resting(bloodshot.hand.bent(), flat, 0.0, 1.0)
     }
     // The back is nearly level and lifts toward the chest. The head comes up to look ahead.
     bloodshot.body.Stance {
-        hips: v(0.0, 7.8, -6.0), pelvis: bloodshot.body.Turn { pitch: 1.42 }
-        spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: -0.32 })
-        neck: bloodshot.body.Turn { pitch: -0.45, yaw: -0.18, tilt: 0.02 }, head: bloodshot.body.Turn { pitch: -0.37, yaw: -0.24, tilt: 0.03 }
+        hips: v(-0.45, 7.6, -6.0), pelvis: bloodshot.body.Turn { pitch: 1.42 }
+        spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: -0.32, tilt: 0.05, yaw: -0.10 })
+        rest: 0.0, neck: bloodshot.body.Turn { pitch: -0.45, yaw: -0.18, tilt: 0.02 }, head: bloodshot.body.Turn { pitch: -0.37, yaw: -0.24, tilt: 0.03 }
         arms: [left, right]
         legs: [
-            bloodshot.body.Step { ankle: v(2.3, 1.05, -12.4), toes: v(0.05, -0.10, -1.0), knee: v(0.2, -1.0, 0.8) }
-            bloodshot.body.Step { ankle: v(-2.3, 1.05, -12.4), toes: v(-0.05, -0.10, -1.0), knee: v(-0.2, -1.0, 0.8) }
+            bloodshot.body.Step { ankle: v(2.3, 1.0, -12.4), toes: v(0.05, -0.10, -1.0), knee: v(0.35, -1.0, 0.8) }
+            bloodshot.body.Step { ankle: v(-2.5, 1.0, -12.4), toes: v(-0.05, -0.10, -1.0), knee: v(-0.2, -1.0, 0.8) }
         ]
     }
 }

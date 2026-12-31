@@ -22,14 +22,14 @@ priv fn mug() -> bloodshot.Transform3D {
 priv fn stance() -> bloodshot.body.Stance {
     // The left hand holds the mug by its handle.
     let left = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(4.3, -6.9, 7.0), v(-0.40, 0.0, 1.0), v(1.0, 0.0, 0.40))
-        elbow: v(0.7, -1.0, -0.1), forward: 0.12
+        hand: bloodshot.body.hand_at(v(4.3, -7.2, 7.3), v(-0.40, 0.0, 1.0), v(1.0, 0.0, 0.40))
+        elbow: v(0.4, -1.0, 0.1), forward: 0.12
         grip: bloodshot.hand.open().closed(bloodshot.hand.hooked(), bloodshot.desk.Prop.Mug, mug(), -1.0)
     }
     // The right forearm lies across the front.
     let flat = bloodshot.body.hand_at(v(-0.3, LEDGE + 0.34, 7.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0))
     let right = bloodshot.body.Reach {
-        hand: flat, elbow: v(-1.0, -0.8, -0.2), forward: 0.12
+        hand: flat, elbow: v(-0.6, -1.0, -0.1), lift: -0.12, forward: 0.10
         grip: bloodshot.hand.open().resting(bloodshot.hand.bent(), flat, LEDGE, 1.0)
     }
     bloodshot.body.Stance {

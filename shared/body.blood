@@ -82,7 +82,7 @@ pub struct Stance {
     pub head: Turn = Turn {}
     pub arms: [Reach; 2]
     pub legs: [Step; 2] = SEATED
-    /// Height of the surface that elbows rest on. They swing out rather than sink into it.
+    /// Height of the surface under the body. Elbows swing out rather than sink into it.
     pub rest: f32 = -1.0e6
 }
 
@@ -100,6 +100,8 @@ pub struct Leg { pub bones: Bones, pub toes: bloodshot.V3 }
 /// A solved pose in stage space. `chest` places body space on the ribs, `head` places head space.
 @derive(Copy)
 pub struct Skeleton {
+    /// Height of the surface under the body, which flattens what rests on it.
+    pub rest: f32
     /// Body space on each part of the trunk, from the pelvis to the chest.
     priv trunk: [bloodshot.Transform3D; 5]
     pub chest: bloodshot.Transform3D
@@ -218,7 +220,7 @@ pub fn Stance.solve(s: Stance) -> Skeleton {
         let hip = trunk[0].point(v(side * HIP.x, HIP.y, HIP.z))
         legs[i] = Leg { bones: two_bones(hip, step.ankle, THIGH, SHIN, step.knee, -1.0e6), toes: step.toes.unit() }
     }
-    Skeleton { trunk, chest: frame, head: skull.compose(bloodshot.Transform3D.at(v(0.0, HEAD_Y, 0.0))), arms, legs }
+    Skeleton { rest: s.rest, trunk, chest: frame, head: skull.compose(bloodshot.Transform3D.at(v(0.0, HEAD_Y, 0.0))), arms, legs }
 }
 
 /// Body space seen from the head, which shapes the neck between them.
@@ -290,6 +292,14 @@ priv fn flat_limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, across: blo
     std.f32.sqrt(core * core + over * over) - deep
 }
 
+/// A soft form against the surface below: what would sink in is cut flat, and pushes the flesh
+/// out into a low rim round the contact. `h` is the height above the surface.
+priv fn pressed(d: f32, h: f32) -> f32 {
+    if h > 1.2 { return d }
+    let rim = 0.11 * bloodshot.figure.step(1.2, 0.1, h)
+    bloodshot.sdf_smax_cubic(d - rim, -h, 0.12)
+}
+
 /// How far a joint is bent, from 0 to 1, and the soft blend on its inside: the flesh of the two
 /// bones meets in a crease that sharpens as the joint closes, while the outside stays round.
 priv fn Bones.bent(b: Bones) -> f32 { bloodshot.figure.step(0.2, 2.2, b.flex) }
@@ -337,7 +347,7 @@ priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
 @derive(Copy)
 priv struct Arms { body: Skeleton }
 impl bloodshot.SdfField for Arms {
-    fn dist(f: Arms, p: bloodshot.V3) -> f32 { std.f32.min(arm(f.body.arms[0], p), arm(f.body.arms[1], p)) }
+    fn dist(f: Arms, p: bloodshot.V3) -> f32 { pressed(std.f32.min(arm(f.body.arms[0], p), arm(f.body.arms[1], p)), p.y - f.body.rest) }
 }
 
 /// Trousers from the belt to the ankles. The seat stays full, the kneecap shows when the knee
@@ -365,7 +375,7 @@ impl bloodshot.SdfField for Trousers {
             let leg = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(thigh, bloodshot.sdf_smin_cubic(shin, cuff, 0.3), b.blend(p, 0.6)), cap, 0.45)
             out = std.f32.min(out, bloodshot.sdf_smax_cubic(leg, p.sub(b.end).dot(down) - 0.05, 0.14))
         }
-        bloodshot.sdf_smin_cubic(seat, out, 0.7)
+        pressed(bloodshot.sdf_smin_cubic(seat, out, 0.7), p.y - f.body.rest)
     }
 }
 
@@ -384,7 +394,7 @@ impl bloodshot.SdfField for Shoes {
             let shape = bloodshot.sdf_smin_cubic(ankle, toes, 0.7)
             out = std.f32.min(out, bloodshot.sdf_smax_cubic(shape, -1.35 - q.y, 0.35))
         }
-        out
+        bloodshot.sdf_smax_cubic(out, f.body.rest - p.y, 0.12)
     }
 }
 
