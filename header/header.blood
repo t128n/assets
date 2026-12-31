@@ -25,7 +25,7 @@ priv fn stance() -> bloodshot.body.Stance {
     }
     // The right elbow stands on the desk and the chin rests on the fist.
     let right = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(0.9, -4.85, 6.2), v(0.38, 1.0, -0.22), v(-0.1, 0.2, 1.0))
+        hand: bloodshot.body.hand_at(v(0.9, -4.62, 6.2), v(0.38, 1.0, -0.22), v(-0.1, 0.2, 1.0))
         elbow: v(-0.2, -1.0, 0.2), forward: 0.15, grip: bloodshot.hand.fist()
     }
     bloodshot.body.Stance {
@@ -124,7 +124,7 @@ impl bloodshot.Painter for Night {
 
         // Soft key from the camera side and a rim from each side.
         let bust = SEAT.add(v(0.0, -2.0, 0.0))
-        bloodshot.figure.light(mut stage.scene3d, n.panel, v(-14.0, 16.0, 34.0), v(0.0, -2.0, 0.0), 12.0, v(1.35, 0.92, 0.62))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(-14.0, 16.0, 34.0), v(0.0, -2.0, 0.0), 12.0, v(2.1, 1.45, 0.98))
         bloodshot.figure.light(mut stage.scene3d, n.panel, v(-44.0, 12.0, -12.0), v(-12.0, 0.0, 0.0), 10.0, v(8.0, 3.2, 0.85))
         bloodshot.figure.light(mut stage.scene3d, n.panel, v(30.0, 10.0, -9.0), bust, 9.0, v(10.0, 4.0, 1.05))
         // In the haze: a faint shaft from behind the shoulder, the lamp's cone and the glow of the screen.

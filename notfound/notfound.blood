@@ -18,16 +18,16 @@ priv const UNDER: f32 = 19.0
 priv fn place() -> bloodshot.Transform3D { bloodshot.figure.turned(0.88, v(-1.9, 0.0, -2.0)) }
 
 /// Middle of the torch, and where its beam meets the floor.
-priv const TORCH: bloodshot.V3 = bloodshot.V3 { x: 4.8, y: 5.1, z: 9.8 }
-priv const SPOT: bloodshot.V3 = bloodshot.V3 { x: 6.2, y: 0.0, z: 15.0 }
+priv const TORCH: bloodshot.V3 = bloodshot.V3 { x: 8.7, y: 5.4, z: 10.1 }
+priv const SPOT: bloodshot.V3 = bloodshot.V3 { x: 7.1, y: 0.0, z: 14.6 }
 
 /// On hands and knees in floor space: the character faces +Z and the floor is y = 0.
 priv fn stance() -> bloodshot.body.Stance {
     // The left arm reaches ahead. The torch aims at the floor and the hand follows it.
-    let aimed = bloodshot.body.hand_at(TORCH, SPOT.sub(TORCH), v(0.8, 1.0, -0.4))
+    let aimed = bloodshot.body.hand_at(TORCH, SPOT.sub(TORCH), v(-0.28, 0.57, -0.04))
     let left = bloodshot.body.Reach {
         hand: aimed.compose(bloodshot.body.seen_from(torch(), bloodshot.Transform3D {}))
-        elbow: v(1.0, 0.0, -0.3), forward: 0.20
+        elbow: v(0.97, 0.17, -0.32), forward: 0.20
         grip: bloodshot.hand.open().closed(bloodshot.hand.fist(), Form.Torch, torch(), -1.0)
     }
     // The right arm props the chest up on a flat hand.
@@ -39,7 +39,7 @@ priv fn stance() -> bloodshot.body.Stance {
     bloodshot.body.Stance {
         hips: v(-0.45, 7.6, -6.0), pelvis: bloodshot.body.Turn { pitch: 1.42 }
         spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: -0.32, tilt: 0.05, yaw: -0.10 })
-        rest: 0.0, neck: bloodshot.body.Turn { pitch: -0.45, yaw: -0.18, tilt: 0.02 }, head: bloodshot.body.Turn { pitch: -0.37, yaw: -0.24, tilt: 0.03 }
+        rest: 0.0, neck: bloodshot.body.Turn { pitch: -0.34, yaw: -0.05, tilt: 0.02 }, head: bloodshot.body.Turn { pitch: -0.18, yaw: -0.07, tilt: 0.03 }
         arms: [left, right]
         legs: [
             bloodshot.body.Step { ankle: v(2.3, 1.0, -12.4), toes: v(0.05, -0.10, -1.0), knee: v(0.35, -1.0, 0.8) }
@@ -50,7 +50,7 @@ priv fn stance() -> bloodshot.body.Stance {
 
 /// The torch in the space of the left hand: across the palm, and out between thumb and finger.
 priv fn torch() -> bloodshot.Transform3D {
-    let along = v(-0.45, 0.10, 0.88)
+    let along = v(-0.79, 0.07, 0.61)
     bloodshot.body.hand_at(v(0.0, -0.88, 0.40).add(along.mul(0.85)), along, v(0.0, 1.0, 0.0))
 }
 

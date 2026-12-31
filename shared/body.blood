@@ -30,12 +30,12 @@ priv const SPINE: [bloodshot.V3; 4] = [
 priv const NECK: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -2.7, z: -0.2 }
 priv const SKULL: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -0.4, z: -0.3 }
 /// Head centre above body space. The neck is short, so the head sits close to the shoulders.
-priv const HEAD_Y: f32 = 1.30
+priv const HEAD_Y: f32 = 1.62
 /// Body space seen from a head that looks straight ahead.
 pub const UPRIGHT: bloodshot.Transform3D = bloodshot.Transform3D { origin: bloodshot.V3 { x: 0.0, y: -HEAD_Y, z: 0.0 } }
 /// The left side; the right one mirrors it.
 priv const COLLARBONE: bloodshot.V3 = bloodshot.V3 { x: 0.7, y: -3.5, z: 0.6 }
-priv const SHOULDER: bloodshot.V3 = bloodshot.V3 { x: 4.35, y: -4.35, z: -0.1 }
+priv const SHOULDER: bloodshot.V3 = bloodshot.V3 { x: 4.30, y: -4.75, z: -0.1 }
 priv const HIP: bloodshot.V3 = bloodshot.V3 { x: 1.85, y: -14.0, z: -1.2 }
 
 pub const UPPER_ARM: f32 = 5.3
@@ -417,16 +417,16 @@ impl bloodshot.SdfField for Shoes {
 }
 
 /// Height above the neckline, a plane that dips toward the chest. `q` is in the space of the chest.
-priv fn neckline(q: bloodshot.V3) -> f32 { q.y + 2.20 + 0.34 * std.f32.max(-2.4, std.f32.min(q.z, 2.4)) }
+priv fn neckline(q: bloodshot.V3) -> f32 { q.y + 2.28 + 0.40 * std.f32.max(-1.2, std.f32.min(q.z, 2.4)) }
 
 /// Middle of the collar's band, and half its thickness and its height.
-priv const COLLAR: f32 = 1.94
-priv const BAND: bloodshot.V3 = bloodshot.V3 { x: 0.20, y: 0.40, z: 1.0 }
+priv const COLLAR: f32 = 2.02
+priv const BAND: bloodshot.V3 = bloodshot.V3 { x: 0.12, y: 0.27, z: 1.0 }
 
 /// Distance to the room inside the collar, which opens up above it. A neck that stays in here never
 /// breaks through, however the head turns.
 pub fn collar_room(q: bloodshot.V3) -> f32 {
-    let above = std.f32.max(neckline(q) + 0.08 - BAND.y, 0.0)
+    let above = std.f32.max(neckline(q) + 0.10 - BAND.y, 0.0)
     (std.f32.sqrt(q.x * q.x + q.z * q.z) - (COLLAR - BAND.x + 0.03) - 0.9 * above) * 0.74
 }
 
@@ -442,36 +442,37 @@ impl bloodshot.SdfField for Shirt {
         let rest = f.body.straightened(p)
         // Face down, the belly and the loose cloth hang from the ribs.
         let hang = std.f32.max(-f.body.chest.z.y, 0.0) * step(-6.2, -10.8, rest.y) * (1.0 - 0.45 * step(-11.4, -14.0, rest.y))
-        let q = v(rest.x, rest.y, rest.z - 1.15 * hang * step(-0.8, 2.4, rest.z))
+        let q = v(rest.x, rest.y, rest.z - 0.45 * hang * step(-0.8, 2.4, rest.z))
         // Mirrored with a round fold, so no seam runs down the middle.
         let m = v(std.f32.sqrt(q.x * q.x + 0.4), q.y, q.z)
-        let ribs = bloodshot.figure.blob(q.sub(v(0.0, -6.9, 0.10)), v(4.35, 3.9, 2.95), 2.4)
+        let ribs = bloodshot.figure.blob(q.sub(v(0.0, -6.9, 0.00)), v(4.40, 3.9, 3.00), 2.15)
         let chest = bloodshot.figure.blob(m.sub(v(1.45, -6.0, 1.45)), v(2.55, 1.95, 1.60), 2.2)
-        let blade = bloodshot.figure.blob(m.sub(v(1.75, -5.7, -1.50)), v(2.00, 2.20, 1.25), 2.2)
-        let belly = bloodshot.figure.blob(q.sub(v(0.0, -11.0, 0.35)), v(4.35, 4.3, 3.35), 2.3)
-        let waist = bloodshot.figure.blob(q.sub(v(0.0, -13.2, -0.55)), v(4.40, 3.6, 3.30), 2.5)
-        let trunk = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(ribs, std.f32.min(chest, blade), 1.2), bloodshot.sdf_smin_cubic(belly, waist, 1.0), 1.6)
+        let belly = bloodshot.figure.blob(q.sub(v(0.0, -10.8, 0.40)), v(4.60, 4.3, 3.45), 2.1)
+        let waist = bloodshot.figure.blob(q.sub(v(0.0, -13.2, -0.25)), v(4.40, 3.6, 3.05), 2.2)
+        let trunk = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(ribs, chest, 1.2), bloodshot.sdf_smin_cubic(belly, waist, 1.0), 1.6)
         let c = f.body.chest
-        trunk = bloodshot.sdf_smin_cubic(trunk, limb(p, c.point(v(0.0, -3.95, 0.0)), c.point(v(0.0, -3.25, -0.70)), 2.42, 2.02), 0.8)
+        trunk = bloodshot.sdf_smin_cubic(trunk, limb(p, c.point(v(0.0, -4.15, 0.05)), c.point(v(0.0, -3.50, -0.72)), 2.45, 2.12), 1.3)
         for a in f.body.arms {
-            let trapezius = limb(p, c.point(v(-0.95 * a.side, -3.25, -0.35)), a.bones.root.add(c.x.mul(0.35 * a.side)), 1.78, 1.58)
+            let trapezius = limb(p, c.point(v(-0.95 * a.side, -3.25, -0.35)), a.bones.root.add(c.x.mul(0.35 * a.side)), 1.58, 1.28)
             trunk = bloodshot.sdf_smin_cubic(trunk, trapezius, 1.0)
         }
         let out = bloodshot.sdf_smax_cubic(bloodshot.sdf_smax_cubic(trunk, neckline(local(c, p)), 0.15), HEM - q.y, 0.30)
         for a in f.body.arms {
             let b = a.bones
-            let hem = b.root.lerp(b.joint, 0.66)
+            let hem = b.root.lerp(b.joint, 0.60)
             let down = b.joint.sub(b.root).unit()
             // The deltoid caps the shoulder on the outside and runs into the upper arm.
             let cap = b.root.sub(c.x.mul(0.12 * a.side)).sub(c.y.mul(0.12))
-            let deltoid = limb(p, cap, b.root.lerp(b.joint, 0.45), 1.62, 1.32)
+            let deltoid = limb(p, cap, b.root.lerp(b.joint, 0.45), 1.50, 1.30)
             let sleeve = bloodshot.sdf_smin_cubic(limb(p, b.root, b.joint, 1.52, 1.54), deltoid, 0.4)
-            out = bloodshot.sdf_smin_cubic(out, bloodshot.sdf_smax_cubic(sleeve, p.sub(hem).dot(down), 0.16), 0.7)
+            // A wide blend carries the shoulder; a tight one below it keeps the armpit open.
+            let under = step(0.3, -1.6, local(c, p).sub(local(c, b.root)).y)
+            out = bloodshot.sdf_smin_cubic(out, bloodshot.sdf_smax_cubic(sleeve, p.sub(hem).dot(down), 0.16), bloodshot.figure.mix(1.2, 0.45, under))
         }
         // The sleeves stand open round the arms.
         for a in f.body.arms {
             let b = a.bones
-            let mouth = limb(p, b.root.lerp(b.joint, 0.60), b.joint, 1.34, 1.34)
+            let mouth = limb(p, b.root.lerp(b.joint, 0.54), b.joint, 1.34, 1.34)
             out = bloodshot.sdf_smax_cubic(out, -mouth, 0.08)
         }
         bloodshot.sdf_smax_cubic(out, f.floor - p.y, 0.3)
@@ -484,7 +485,7 @@ priv struct Collar {}
 impl bloodshot.SdfField for Collar {
     fn dist(_c: Collar, q: bloodshot.V3) -> f32 {
         let r = std.f32.sqrt(q.x * q.x + q.z * q.z) - COLLAR
-        bloodshot.sdf_round_box(v(r, neckline(q) + 0.08, 0.0), BAND, 0.17) * 0.8
+        bloodshot.sdf_round_box(v(r, neckline(q) + 0.10, 0.0), BAND, 0.11) * 0.8
     }
 }
 
@@ -503,7 +504,7 @@ impl bloodshot.SdfField for Headset {
             // An arch over the ear, wider at the top and further out behind.
             let t = i.to_f32() / 16.0
             let a = std.f32.PI * t
-            let to = v(2.62 + 0.24 * t + 0.28 * std.f32.sin(a), -0.10 - 0.55 * t * t * t * t + 0.92 * std.f32.sin(a), 0.42 + 1.22 * std.f32.cos(a))
+            let to = v(2.62 + 0.24 * t + 0.10 * std.f32.sin(a), -0.10 - 0.55 * t * t * t * t + 0.92 * std.f32.sin(a), 0.42 + 1.22 * std.f32.cos(a))
             hook = std.f32.min(hook, limb(m, from, to, 0.13, 0.13))
             from = to
         }
@@ -513,7 +514,7 @@ impl bloodshot.SdfField for Headset {
         let band = std.f32.max(bloodshot.sdf_round_box(ring, v(0.09, 0.17, 1.0), 0.08), p.z + 1.0)
         let side = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(pad, hook, 0.18), bloodshot.sdf_smin_cubic(pod, band, 0.12), 0.18)
         let pivot = v(2.76, -0.38, 1.80)
-        let tip = v(1.95, -2.10, 3.55)
+        let tip = v(2.10, -1.75, 3.05)
         let boom = std.f32.min(limb(p, pivot, tip, 0.085, 0.085), limb(p, pivot.lerp(tip, 0.72), tip, 0.13, 0.17))
         bloodshot.sdf_smin_cubic(side, boom, 0.08)
     }
@@ -524,7 +525,7 @@ pub fn headset() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot
 }
 
 pub fn headset_material() -> bloodshot.Material3D {
-    bloodshot.Material3D { albedo: v(0.030, 0.030, 0.034), roughness: 0.42, specular_weight: 0.8 }
+    bloodshot.Material3D { albedo: v(0.030, 0.030, 0.034), roughness: 0.58, specular_weight: 0.35 }
 }
 
 pub fn collar() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {

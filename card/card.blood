@@ -25,7 +25,7 @@ priv fn stance() -> bloodshot.body.Stance {
     let right = bloodshot.body.Reach { hand: r, elbow: v(-0.6, -1.0, 0.0), grip: bloodshot.hand.lifted().resting(bloodshot.hand.bent(), r, keys, 1.0) }
     bloodshot.body.Stance {
         pelvis: bloodshot.body.Turn { pitch: -0.12 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.50, tilt: 0.03 })
-        neck: bloodshot.body.Turn { pitch: -0.10, tilt: 0.03, yaw: 0.12 }, head: bloodshot.body.Turn { pitch: -0.06, tilt: 0.04, yaw: 0.14 }
+        neck: bloodshot.body.Turn { pitch: -0.16, tilt: 0.03, yaw: 0.20 }, head: bloodshot.body.Turn { pitch: -0.14, tilt: 0.04, yaw: 0.22 }
         arms: [left, right], rest: bloodshot.desk.TOP
     }
 }

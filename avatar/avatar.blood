@@ -27,14 +27,14 @@ priv fn stance() -> bloodshot.body.Stance {
         grip: bloodshot.hand.open().closed(bloodshot.hand.hooked(), bloodshot.desk.Prop.Mug, mug(), -1.0)
     }
     // The right forearm lies across the front.
-    let flat = bloodshot.body.hand_at(v(-0.3, LEDGE + 0.34, 7.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0))
+    let flat = bloodshot.body.hand_at(v(0.7, LEDGE + 0.34, 5.4), v(1.0, 0.0, 0.32), v(0.0, 1.0, 0.0))
     let right = bloodshot.body.Reach {
-        hand: flat, elbow: v(-0.6, -1.0, -0.1), lift: -0.12, forward: 0.10
+        hand: flat, elbow: v(-0.7, -0.5, 0.25), forward: 0.10
         grip: bloodshot.hand.open().resting(bloodshot.hand.bent(), flat, LEDGE, 1.0)
     }
     bloodshot.body.Stance {
         pelvis: bloodshot.body.Turn { pitch: -0.12 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.43, tilt: -0.05 })
-        neck: bloodshot.body.Turn { pitch: -0.12, tilt: 0.05 }, head: bloodshot.body.Turn { pitch: -0.08, tilt: 0.07 }
+        neck: bloodshot.body.Turn { pitch: -0.16, tilt: 0.05, yaw: 0.20 }, head: bloodshot.body.Turn { pitch: -0.13, tilt: 0.05, yaw: 0.22 }
         arms: [left, right], rest: LEDGE
     }
 }
