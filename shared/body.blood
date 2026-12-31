@@ -53,6 +53,40 @@ pub fn bent(tilt: f32, lean: f32) -> bloodshot.Transform3D {
     bloodshot.Transform3D.at(HIPS).compose(tilted(tilt)).pitch(lean).compose(bloodshot.Transform3D.at(v(0.0, -HIPS.y, 0.0)))
 }
 
+/// Bone lengths from shoulder to elbow and from elbow to wrist, the same in every pose.
+pub const UPPER_ARM: f32 = 6.30
+pub const FOREARM: f32 = 4.90
+/// The wrist in hand space.
+priv const WRIST: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: -0.95 }
+
+/// Middle joint of a limb with bones `upper` and `lower` from `root` to `tip`, bent toward `toward`.
+/// Fails when the bones can't span the distance, because a bone never stretches.
+pub fn joint(root: bloodshot.V3, tip: bloodshot.V3, toward: bloodshot.V3, upper: f32, lower: f32) -> bloodshot.V3 fails { bloodshot.Error } {
+    let span = tip.sub(root)
+    let d = span.length()
+    let least = std.f32.abs(upper - lower)
+    let most = upper + lower
+    if !(d >= least && d <= most) {
+        fail bloodshot.err(.InvalidInput, "body: limb out of reach: its end is $d from its root, and bones of $upper and $lower span $least to $most. Move the hand or the body.")
+    }
+    // A limb bends in one plane: x runs from the root to the tip, y toward the hint.
+    let x = span.mul(1.0 / d)
+    let out = toward.sub(root)
+    let side = out.sub(x.mul(out.dot(x)))
+    if !(side.length() > 0.001) {
+        fail bloodshot.err(.InvalidInput, "body: the hint lies on the line from root to tip, so it gives no side to bend to. Move the hint.")
+    }
+    let (first, _) = try {
+        bloodshot.ik_two_bone(bloodshot.RigPoint {}, bloodshot.RigPoint { x: d.to_f64() }, upper.to_f64(), lower.to_f64(), bloodshot.TwoBoneOptions { bend: .Negative })?
+    } catch { _ => fail bloodshot.err(.InvalidInput, "body: bones of $upper and $lower can't be solved") }
+    root.add(x.mul(first.tip.x.to_f32())).add(side.unit().mul(first.tip.y.to_f32()))
+}
+
+/// Arm from `shoulder` on the chest to `hand`, with fixed bones and the elbow bent toward `toward`.
+pub fn Arm.reach(chest: bloodshot.Transform3D, shoulder: bloodshot.V3, toward: bloodshot.V3, hand: bloodshot.Transform3D, curl: f32) -> Arm fails { bloodshot.Error } {
+    Arm.at(chest, shoulder, joint(chest.point(shoulder), hand.point(WRIST), toward, UPPER_ARM, FOREARM)?, hand, curl)
+}
+
 /// Arm from `shoulder` on the chest over `elbow` to `hand`. The side of the shoulder is the side of the arm.
 pub fn Arm.at(chest: bloodshot.Transform3D, shoulder: bloodshot.V3, elbow: bloodshot.V3, hand: bloodshot.Transform3D, curl: f32) -> Arm {
     Arm { shoulder: chest.point(shoulder), elbow, hand, thumb: if shoulder.x > 0.0 { -1.0 } else { 1.0 }, curl }
@@ -104,7 +138,7 @@ priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
 
 /// Bare arm in one smooth taper, from inside the sleeve to the fingertips.
 priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
-    let wrist = a.hand.point(v(0.0, 0.0, -0.95))
+    let wrist = a.hand.point(WRIST)
     let upper = limb(p, a.shoulder.lerp(a.elbow, 0.35), a.elbow, 1.28, 0.95)
     let belly = a.elbow.lerp(wrist, 0.32)
     let fore = bloodshot.sdf_smin_cubic(limb(p, a.elbow, belly, 0.93, 0.99), limb(p, belly, wrist, 0.99, 0.62), 0.15)
@@ -210,4 +244,43 @@ pub fn collar() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.
 /// The black shirt in daylight, light enough to show its form.
 pub fn shirt_material() -> bloodshot.Material3D {
     bloodshot.Material3D { albedo: v(0.017, 0.0175, 0.020), ..bloodshot.figure.cloth_material() }
+}
+
+// ── Tests ───────────────────────────────────────────────────────────────────
+
+test "body: a bent limb keeps both bones and bends toward the hint" {
+    let root = v(1.0, 2.0, 3.0)
+    let tip = v(4.0, -4.0, 8.0)
+    let hint = v(6.0, -3.0, 1.0)
+    let mid = joint(root, tip, hint, UPPER_ARM, FOREARM)?
+    assert std.f32.abs(mid.sub(root).length() - UPPER_ARM) < 0.0001
+    assert std.f32.abs(tip.sub(mid).length() - FOREARM) < 0.0001
+    // The joint lies in the plane of root, tip and hint, on the side of the hint.
+    let normal = tip.sub(root).cross(hint.sub(root)).unit()
+    assert std.f32.abs(mid.sub(root).dot(normal)) < 0.0001
+    assert tip.sub(root).cross(mid.sub(root)).dot(normal) > 0.0
+}
+
+test "body: a limb reaches full extension and stops there" {
+    let root = v(0.0, 0.0, 0.0)
+    let hint = v(1.0, 1.0, 0.0)
+    let mid = joint(root, v(8.0, 0.0, 0.0), hint, 5.0, 3.0)?
+    assert mid.sub(v(5.0, 0.0, 0.0)).length() < 0.0001
+    assert (try joint(root, v(8.001, 0.0, 0.0), hint, 5.0, 3.0)).is_err()
+}
+
+test "body: a limb can't fold onto its root or tighter than its bones allow" {
+    let root = v(0.0, 0.0, 0.0)
+    let hint = v(1.0, 1.0, 0.0)
+    assert (try joint(root, root, hint, 5.0, 3.0)).is_err()
+    assert (try joint(root, v(1.999, 0.0, 0.0), hint, 5.0, 3.0)).is_err()
+    // Equal bones could fold, but then no plane is left to bend in.
+    assert (try joint(root, root, hint, 4.0, 4.0)).is_err()
+}
+
+test "body: a hint on the line from root to tip is refused" {
+    let root = v(0.0, 0.0, 0.0)
+    let tip = v(0.0, -6.0, 0.0)
+    assert (try joint(root, tip, v(0.0, -3.0, 0.0), 5.0, 3.0)).is_err()
+    assert (try joint(root, tip, root, 5.0, 3.0)).is_err()
 }

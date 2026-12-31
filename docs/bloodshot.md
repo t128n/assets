@@ -19,6 +19,13 @@ What the engine does that its signatures don't show. The pinned version is in [s
 - `Transform3D.pitch(a)` with a positive `a` tips +Y toward +Z. For the character, that is a forward lean.
 - `figure.turned(a, origin)` turns local +Z to face `(sin a, 0, cos a)`.
 
+## Posing the character
+
+- The joints live in `shared/body.blood`. `bent` leans the chest at the hips, `nod` turns the head at the base of the neck, and `Arm.reach` places the elbow from the hand and a hint of where it points.
+- `UPPER_ARM` and `FOREARM` are the same in every pose. If a hand is out of reach, the build stops. Move the hand or the chest, not the bones.
+- An arm rests on a surface when its elbow is about 0.95 above it. `--lint` does not see a floating or sunken elbow, so look at the draft.
+- `Arm.at` takes an elbow as it is. The card, the header and the 404 page still use it, and their bone lengths differ. Use `Arm.reach` in new scenes.
+
 ## Blood
 
 - A closure that captures variables can't be stored in a `let`. Use a function.
