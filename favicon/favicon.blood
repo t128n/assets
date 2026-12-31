@@ -3,6 +3,7 @@ namespace bloodshot.favicon
 
 priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 
+priv const VIEWS: u64 = 1
 priv const SIZE_PX: u32 = 512u32
 /// Far above the studio floor, so no shadow reaches the frame.
 priv const HEAD: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 60.0, z: 0.0 }
@@ -13,7 +14,7 @@ priv struct Icon { figure: bloodshot.figure.Figure, panel: bloodshot.MeshId, flo
 impl bloodshot.Painter for Icon {
     fn draw(i: Icon, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
         view.stack("Favicon", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
-        let pass = bloodshot.studio.pass_at(sample.frame, 1)
+        let pass = bloodshot.studio.pass_at(sample.frame, VIEWS)
         let middle = HEAD.add(v(0.0, 0.42, 0.0))
         // The neck runs off the bottom of the frame.
         bloodshot.studio.begin(mut stage, pass, middle, 7.0, 0.0)
