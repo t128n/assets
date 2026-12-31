@@ -110,6 +110,14 @@ pub const COAL: bloodshot.V3 = bloodshot.V3 { x: 0.016, y: 0.015, z: 0.016 }
 /// Centre of the monitor in desk space.
 pub const SCREEN: bloodshot.V3 = bloodshot.V3 { x: 1.0, y: -3.6, z: 15.0 }
 
+/// The bulb in the lamp's own space.
+pub const BULB: bloodshot.V3 = bloodshot.V3 { x: 2.2, y: 9.65, z: 0.0 }
+
+/// The lamp's place on the desk.
+pub fn lamp_at(room: bloodshot.Transform3D) -> bloodshot.Transform3D {
+    room.compose(bloodshot.figure.turned(0.5, v(-31.0, TOP, 8.0)))
+}
+
 @derive(Copy)
 pub struct Desk {
     top: bloodshot.MeshId
@@ -135,9 +143,9 @@ pub fn Desk.place(d: Desk, mut s: bloodshot.Scene3D, room: bloodshot.Transform3D
     for i in 0..3 { s.instance(d.code[i], screen.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -0.44))), glow(tones[i])) }
     s.instance(d.stand, room.compose(bloodshot.Transform3D.at(v(SCREEN.x, -9.4, 15.6))), matte(COAL))
     s.instance(d.mug, room.compose(bloodshot.figure.turned(0.4, v(8.2, TOP, 9.2))), matte(CREAM))
-    let lamp = room.compose(bloodshot.figure.turned(0.5, v(-31.0, TOP, 8.0)))
+    let lamp = lamp_at(room)
     s.instance(d.lamp, lamp, matte(ORANGE))
-    s.instance(d.bulb, lamp.compose(bloodshot.Transform3D.at(v(2.2, 9.65, 0.0))), glow(v(7.0, 3.4, 1.2)))
+    s.instance(d.bulb, lamp.compose(bloodshot.Transform3D.at(BULB)), glow(v(7.0, 3.4, 1.2)))
 }
 
 pub fn lamp() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {

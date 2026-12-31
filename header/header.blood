@@ -124,8 +124,8 @@ impl bloodshot.Painter for Night {
         // In the haze: a faint shaft from behind the shoulder, the lamp's cone and the glow of the screen.
         let shaft = bloodshot.Spot3D { center: v(28.0, 34.0, -18.0), aim: SEAT.add(v(0.0, -4.0, -4.0)), width: 1.5, height: 1.5, inner_deg: 2.0, outer_deg: 9.5 }
         stage.scene3d.spot(n.panel, shaft.irradiance_at_aim(v(9.0, 3.5, 0.95)))
-        let bulb = room.point(v(-29.0, bloodshot.desk.TOP + 9.0, 8.0))
-        let cone = bloodshot.Spot3D { center: bulb, aim: bulb.sub(v(0.0, 9.0, 0.0)), width: 0.8, height: 0.8, inner_deg: 18.0, outer_deg: 42.0 }
+        let bulb = bloodshot.desk.lamp_at(room).point(bloodshot.desk.BULB)
+        let cone = bloodshot.Spot3D { center: bulb.sub(v(0.0, 0.7, 0.0)), aim: bulb.sub(v(0.0, 9.7, 0.0)), width: 0.8, height: 0.8, inner_deg: 18.0, outer_deg: 42.0 }
         stage.scene3d.spot(n.panel, cone.irradiance_at_aim(v(24.0, 9.6, 2.7)))
         let screen = room.compose(bloodshot.Transform3D.at(bloodshot.desk.SCREEN.add(v(0.0, 0.0, -0.6))))
         stage.scene3d.haze_light(n.panel, screen.origin, screen.x.mul(-15.0), screen.y.mul(8.0), v(6.5, 2.9, 1.0))
