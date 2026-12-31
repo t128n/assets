@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "bloodshot": {
+      "commit": "a252171c624867c5071230551127cd12f63331c1",
+      "computedHash": "2262ad529585afc281da378f6f30b977382bd72527dcff26f68b0881f14c5631",
+      "skillPath": "skills/bloodshot/SKILL.md",
+      "source": "anomalyco/bloodshot",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
