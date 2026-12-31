@@ -8,7 +8,8 @@
 | X header, 3000×1000 | <img src="header/header.png" width="480" alt="The character from behind, coding at a desk at night while clay shapes drift out of the monitor"> | [header.blood](header/header.blood) |
 | Link preview, 1200×630 | <img src="card/card.png" width="360" alt="The character typing on a laptop beside the name Torben Haack"> | [card.blood](card/card.blood) |
 | 404 page, 1600×900 | <img src="notfound/notfound.png" width="360" alt="The character under a desk with a torch, looking away from the missing page"> | [notfound.blood](notfound/notfound.blood) |
-| Avatar, with a full turn | <img src="avatar/avatar.png" width="160" alt="The character leaning on a ledge with a mug"> | [avatar.blood](avatar/avatar.blood) |
+| Writing, for the blog, 1600×900 | <img src="writing/writing.png" width="360" alt="The character writes in a notebook beside a stack of books and crumpled paper"> | [writing.blood](writing/writing.blood) |
+| Avatar, with a hover gesture | <img src="avatar/avatar.png" width="160" alt="The character leaning on a ledge with a mug"> | [avatar.blood](avatar/avatar.blood) |
 | Favicon | <img src="favicon/favicon.png" width="96" alt="The character's head from the front"> | [favicon.blood](favicon/favicon.blood) |
 | packy | <img src="packy/packy.png" width="120" alt="Parcel with an unplugged cable"> | [packy.blood](packy/packy.blood) |
 | opencode-shelves | <img src="shelves/shelves.png" width="120" alt="Shelf of message cards"> | [shelves.blood](shelves/shelves.blood) |
@@ -34,12 +35,12 @@ The first run downloads a pinned Bloodshot version and its toolchain into `.bloo
 `web/` holds the files a site embeds. After changing an asset, export them again:
 
 ```sh
-./scripts/animate.sh           # all hover animations: <name>/<name>-hover.webp and avatar/avatar-spin.webp
+./scripts/animate.sh           # all animations: <name>/<name>-hover.webp and notfound/notfound-loop.webp
 ./scripts/animate.sh torbit    # one of them
 ./scripts/web.sh               # everything a site embeds, writes web/
 ```
 
-`animate.sh` needs libwebp (`brew install webp`). Each animation loops and starts on the view of its still image, so a page can swap one for the other on hover.
+`animate.sh` needs libwebp (`brew install webp`). Each animation loops and starts on the view of its still image, so a page can swap one for the other. Show only the still to readers who prefer reduced motion.
 
 ## Check
 

@@ -1,10 +1,14 @@
 /// Avatar. The character leans on the line of text below, a mug in one hand. A cutout for light
-/// pages that makes one full turn: `VIEWS` frames for each pass of the studio.
+/// pages. The first `LOOP` frames of each pass are the hover gesture: a nod, a blink and a raised
+/// mug. The rest are one full turn, to check the figure from all sides.
 namespace bloodshot.avatar
 
 priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 
-priv const VIEWS: u64 = 48
+priv const VIEWS: u64 = 96
+priv const LOOP: u64 = 48
+/// Frames the mug takes on its way up. Each step has its own arm.
+priv const STEPS: u64 = 12
 priv const SIZE_PX: u32 = 768u32
 /// Height the forearms rest on, in body space.
 priv const LEDGE: f32 = -10.6
@@ -12,12 +16,18 @@ priv const HERO_YAW: f32 = -0.42
 /// The turn runs round this point, between the back and the hands.
 priv const PIVOT: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: 2.4 }
 
-priv fn leaning() -> bloodshot.body.Pose fails { bloodshot.Error } {
+/// Step of the raised mug at `frame` of the gesture: up, a short hold and down again.
+priv fn step_at(frame: u64) -> u64 {
+    if frame < 6 || frame >= 44 { 0 } else if frame < 18 { frame - 6 } else if frame < 32 { STEPS } else { 44 - frame }
+}
+
+/// `lift` raises the mug, from 0 to 1.
+priv fn leaning(lift: f32) -> bloodshot.body.Pose fails { bloodshot.Error } {
     let chest = bloodshot.body.bent(-0.05, 0.20)
     // The left hand holds the mug, thumb up.
     let left = bloodshot.body.Arm.reach(
         chest, bloodshot.body.shoulder(1.0), v(6.4, -12.0, 3.6)
-        bloodshot.body.hand_at(v(4.4, -6.9, 8.1), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), 0.42
+        bloodshot.body.hand_at(v(4.4, -6.9, 8.1).lerp(v(4.2, -5.6, 7.3), lift), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), 0.42
     )?
     // The right forearm lies across the front.
     let right = bloodshot.body.Arm.reach(
@@ -29,55 +39,68 @@ priv fn leaning() -> bloodshot.body.Pose fails { bloodshot.Error } {
 
 @derive(Copy)
 priv struct Toy {
-    pose: bloodshot.body.Pose
+    poses: [bloodshot.body.Pose; 13]
     figure: bloodshot.figure.Figure
-    shirt: bloodshot.MeshId
+    shirts: [bloodshot.MeshId; 13]
     collar: bloodshot.MeshId
-    arms: bloodshot.MeshId
+    arms: [bloodshot.MeshId; 13]
     mug: bloodshot.MeshId
     panel: bloodshot.MeshId
     floor: bloodshot.MeshId
 }
 
 impl bloodshot.Painter for Toy {
-    fn draw(t: Toy, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+    fn draw(toy: Toy, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
         view.stack("Avatar", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
         let pass = bloodshot.studio.pass_at(sample.frame, VIEWS)
         let middle = v(0.0, 7.3, 0.0)
         bloodshot.studio.begin(mut stage, pass, middle, 19.0, 0.13)
-        let turn = 2.0 * std.f32.PI * (sample.frame % VIEWS).to_f32() / VIEWS.to_f32()
+        let frame = sample.frame % VIEWS
+        let gesture = frame < LOOP
+        let t: f32 = if gesture { frame.to_f32() / LOOP.to_f32() } else { 0.0 }
+        let turn: f32 = if gesture { 0.0 } else { 2.0 * std.f32.PI * (frame - LOOP).to_f32() / (VIEWS - LOOP).to_f32() }
+        let i: u64 = if gesture { step_at(frame) } else { 0 }
+        let pose = toy.poses[i]
         let root = bloodshot.figure.turned(HERO_YAW + turn, v(0.0, -LEDGE, 0.0)).compose(bloodshot.Transform3D.at(PIVOT.mul(-1.0)))
-        let head = root.compose(t.pose.head)
-        t.figure.place(mut stage.scene3d, head, pass)
-        stage.scene3d.instance(t.shirt, root, bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
-        stage.scene3d.instance(t.collar, root.compose(t.pose.chest), bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
-        stage.scene3d.instance(t.arms, root, bloodshot.studio.finish(pass, bloodshot.figure.skin_material()))
+        let head = root.compose(bloodshot.body.nod(pose.chest, 0.12, -0.12 + 0.16 * bloodshot.studio.pulse(t, 0.36, 0.72), 0.0))
+        toy.figure.blink(1.0 - bloodshot.studio.pulse(t, 0.44, 0.58)).place(mut stage.scene3d, head, pass)
+        stage.scene3d.instance(toy.shirts[i], root, bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
+        stage.scene3d.instance(toy.collar, root.compose(pose.chest), bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
+        stage.scene3d.instance(toy.arms[i], root, bloodshot.studio.finish(pass, bloodshot.figure.skin_material()))
         // Upright in the grip, its middle one radius off the palm.
-        let grip = t.pose.arms[0].hand.point(v(0.0, -1.5, 0.55))
+        let grip = pose.arms[0].hand.point(v(0.0, -1.5, 0.55))
         let mug = root.compose(bloodshot.figure.turned(3.5, grip.sub(v(0.0, 1.1, 0.0))))
-        stage.scene3d.instance(t.mug, mug, bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.CREAM)))
-        bloodshot.studio.light(mut stage, pass, t.panel, t.floor, middle)
+        stage.scene3d.instance(toy.mug, mug, bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.CREAM)))
+        bloodshot.studio.light(mut stage, pass, toy.panel, toy.floor, middle)
     }
 }
 
 priv fn study() -> bloodshot.Scene<Toy> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let pose = leaning()?
+    let poses = [leaning(0.0)?; 13]
+    let shirts = [bloodshot.MeshId { index: 0u32 }; 13]
+    let arms = [bloodshot.MeshId { index: 0u32 }; 13]
+    for i in 0..(STEPS + 1) {
+        let pose = leaning(bloodshot.figure.step(0.0, 1.0, i.to_f32() / STEPS.to_f32()))?
+        poses[i] = pose
+        shirts[i] = g.add(bloodshot.figure.mesh(bloodshot.body.Bust { shirt: bloodshot.body.Shirt { pose }, floor: LEDGE }, v(-8.6, -10.8, -5.4), v(8.6, -1.0, 7.0), 0.04)?)
+        arms[i] = g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 12.2), 0.03)?)
+    }
     let rig = Toy {
-        pose
+        poses
         figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED, true)?
-        shirt: g.add(bloodshot.figure.mesh(bloodshot.body.Bust { shirt: bloodshot.body.Shirt { pose }, floor: LEDGE }, v(-8.6, -10.8, -5.4), v(8.6, -1.0, 7.0), 0.04)?)
+        shirts
         collar: g.add(bloodshot.body.collar()?)
-        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 12.2), 0.03)?)
+        arms
         mug: g.add(bloodshot.desk.mug()?)
         panel: g.add(bloodshot.Mesh3D.panel())
         floor: g.add(bloodshot.studio.floor()?)
     }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Passes")
-    seq.seek(bloodshot.ms(2400))
+    seq.seek(bloodshot.ms(4800))
     bloodshot.Scene<Toy> {
-        title: "Avatar", duration_ns: bloodshot.ms(2400), rig, geometry: move g, audio: []
+        title: "Avatar", duration_ns: bloodshot.ms(4800), rig, geometry: move g, audio: []
         spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(SIZE_PX), bloodshot.EvenPx(SIZE_PX))
         tl: seq.compile_timeline()?
     }

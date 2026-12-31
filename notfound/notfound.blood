@@ -1,12 +1,13 @@
 /// Not found. The 404 page: the character crawls under the desk with a torch and searches the
 /// wrong side, while the missing page leans on the desk on the other. A cutout for light pages.
+/// In the loop the page plays dead whenever the character looks round.
 ///
 /// Room space: the floor is y = 0 and the camera looks along -Z.
 namespace bloodshot.notfound
 
 priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 
-priv const VIEWS: u64 = 1
+priv const VIEWS: u64 = 64
 priv const WIDTH_PX: u32 = 1600u32
 priv const HEIGHT_PX: u32 = 900u32
 /// Height of the desk's underside.
@@ -47,6 +48,20 @@ priv fn crawling() -> Crawl fails { bloodshot.Error } {
         leg: bloodshot.body.Leg.reach(v(1.75, 7.2, -6.7), v(2.6, 0.0, 0.0), v(2.35, 1.4, -11.6))?
         torch: bloodshot.body.hand_at(left.hand.point(v(0.0, -0.98, 0.60)), v(-0.15, -0.80, 1.0), v(0.0, 1.0, 0.0))
     }
+}
+
+/// How far the character looks round toward the page at time `t` of the loop, from 0 to 1.
+priv fn look(t: f32) -> f32 { bloodshot.figure.step(0.26, 0.38, t) * bloodshot.figure.step(0.78, 0.66, t) }
+
+/// The page leans on the front left leg, behind the character's back. It hops clear of the leg and
+/// drops flat before the character looks round, then gets up and hops back.
+priv fn page(t: f32) -> bloodshot.Transform3D {
+    let clear = bloodshot.figure.step(0.04, 0.15, t) * bloodshot.figure.step(0.99, 0.89, t)
+    let flat = bloodshot.figure.step(0.18, 0.28, t) * bloodshot.figure.step(0.89, 0.78, t)
+    let hop = 0.7 * (bloodshot.studio.pulse(t, 0.04, 0.15) + bloodshot.studio.pulse(t, 0.89, 0.99))
+    let foot = bloodshot.figure.turned(0.35, v(-14.3, 2.75, 7.6)).pitch(-0.22).point(v(0.0, -2.8, 0.0))
+    bloodshot.figure.turned(0.35 * (1.0 - clear), foot.add(v(1.1 * clear, hop + 0.10 * flat, 0.0)))
+        .pitch(bloodshot.figure.mix(-0.22, -0.5 * std.f32.PI, flat)).compose(bloodshot.Transform3D.at(v(0.0, 2.8, 0.0)))
 }
 
 // ── Fields ──────────────────────────────────────────────────────────────────
@@ -180,9 +195,10 @@ impl bloodshot.Painter for Search {
         bloodshot.studio.begin(mut stage, pass, middle, 26.6, 0.06)
         let place = place()
         let body = place.compose(n.crawl.body)
-        let head = place.compose(n.crawl.pose.head)
+        let t = (sample.frame % VIEWS).to_f32() / VIEWS.to_f32()
+        let head = body.compose(n.crawl.pose.chest).compose(bloodshot.body.nod(bloodshot.Transform3D {}, 0.05, -0.76, -0.42 - 1.0 * look(t)))
         let torch = place.compose(n.crawl.torch)
-        n.figure.place(mut stage.scene3d, head, pass)
+        n.figure.blink(1.0 - bloodshot.studio.pulse(t, 0.48, 0.56)).place(mut stage.scene3d, head, pass)
         put(mut stage, pass, n.shirt, body, bloodshot.body.shirt_material())
         let collar = body.compose(n.crawl.pose.chest)
         put(mut stage, pass, n.collar, collar, bloodshot.body.shirt_material())
@@ -198,8 +214,7 @@ impl bloodshot.Painter for Search {
         for x in [-17.2f32, 17.2f32] {
             for z in [-6.5f32, 6.5f32] { put(mut stage, pass, n.post, bloodshot.Transform3D.at(v(x, UNDER * 0.5, z)), bloodshot.desk.matte(wood)) }
         }
-        // The page leans on the front left leg, behind the character's back.
-        let page = bloodshot.figure.turned(0.35, v(-14.3, 2.75, 7.6)).pitch(-0.22)
+        let page = page(t)
         put(mut stage, pass, n.sheet, page, bloodshot.desk.matte(bloodshot.desk.CREAM))
         put(mut stage, pass, n.lines, page.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.08))), bloodshot.desk.matte(bloodshot.desk.RUST))
 
@@ -241,9 +256,9 @@ priv fn study() -> bloodshot.Scene<Search> needs { std.tasks.Tasks } fails { blo
     }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Passes")
-    seq.seek(bloodshot.ms(50))
+    seq.seek(bloodshot.ms(3200))
     bloodshot.Scene<Search> {
-        title: "Not found", duration_ns: bloodshot.ms(50), rig, geometry: move g, audio: []
+        title: "Not found", duration_ns: bloodshot.ms(3200), rig, geometry: move g, audio: []
         spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(WIDTH_PX), bloodshot.EvenPx(HEIGHT_PX))
         tl: seq.compile_timeline()?
     }
