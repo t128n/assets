@@ -40,8 +40,9 @@ if [[ "$(git -C "$engine" rev-parse -q --verify HEAD || true)" != "$BLOODSHOT_SH
 fi
 
 mkdir -p "$engine/src/examples/studies"
+# The engine compiles this whole folder, so refresh every asset, not only the one to render.
 # Swap files in whole and only when they changed, so renders can run side by side.
-for file in "$root"/shared/*.blood "$source"; do
+for file in "$root"/*/*.blood; do
   copy="$engine/src/examples/studies/$(basename "$file")"
   cmp -s "$file" "$copy" || { cp "$file" "$copy.$$" && mv "$copy.$$" "$copy"; }
 done

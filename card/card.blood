@@ -16,23 +16,25 @@ priv const YAW: f32 = -0.52
 priv const HINGE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -10.3, z: 11.4 }
 
 /// Both hands on the laptop, the head turned from the screen to the viewer.
-priv fn typing() -> bloodshot.body.Pose {
-    let hips = bloodshot.Transform3D.at(bloodshot.body.HIPS)
-    let chest = hips.compose(bloodshot.body.tilted(0.03)).pitch(0.20).compose(bloodshot.Transform3D.at(v(0.0, -bloodshot.body.HIPS.y, 0.0)))
-    let left = bloodshot.body.Arm {
-        shoulder: chest.point(bloodshot.body.shoulder(1.0)), elbow: v(6.2, -9.5, 3.6)
-        hand: bloodshot.body.hand_at(v(2.0, -9.6, 7.8), v(-0.30, -0.06, 1.0), v(0.0, 1.0, 0.1)), thumb: -1.0, curl: 0.12
+priv fn stance() -> bloodshot.body.Stance {
+    let left = bloodshot.body.Reach {
+        hand: bloodshot.body.hand_at(v(2.0, -9.6, 7.8), v(-0.30, -0.06, 1.0), v(0.0, 1.0, 0.1))
+        elbow: v(1.0, -0.8, -0.2), curl: 0.12
     }
-    let right = bloodshot.body.Arm {
-        shoulder: chest.point(bloodshot.body.shoulder(-1.0)), elbow: v(-6.2, -9.5, 3.6)
-        hand: bloodshot.body.hand_at(v(-2.0, -9.6, 7.6), v(0.30, -0.06, 1.0), v(0.0, 1.0, 0.1)), thumb: 1.0, curl: 0.18
+    let right = bloodshot.body.Reach {
+        hand: bloodshot.body.hand_at(v(-2.0, -9.6, 7.6), v(0.30, -0.06, 1.0), v(0.0, 1.0, 0.1))
+        elbow: v(-1.0, -0.8, -0.2), curl: 0.18
     }
-    bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.07, -0.08, 0.26), arms: [left, right] }
+    bloodshot.body.Stance {
+        spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.30, tilt: 0.03 })
+        neck: bloodshot.body.Turn { pitch: -0.10, tilt: 0.03, yaw: 0.12 }, head: bloodshot.body.Turn { pitch: -0.06, tilt: 0.04, yaw: 0.14 }
+        arms: [left, right], rest: bloodshot.desk.TOP
+    }
 }
 
 @derive(Copy)
 priv struct Evening {
-    pose: bloodshot.body.Pose
+    body: bloodshot.body.Skeleton
     figure: bloodshot.figure.Figure
     shirt: bloodshot.MeshId
     collar: bloodshot.MeshId
@@ -70,11 +72,11 @@ impl bloodshot.Painter for Evening {
                 air: bloodshot.Air3D { sigma_s: 0.0045, g: 0.25, distance: 120.0, steps: 48u32 } }
         )
         let room = bloodshot.figure.turned(YAW, SEAT)
-        let head = room.compose(n.pose.head)
+        let head = room.compose(n.body.head)
         n.figure.place(mut stage.scene3d, head, .Beauty)
         stage.scene3d.instance(n.headset, head, bloodshot.body.headset_material())
         stage.scene3d.instance(n.shirt, room, bloodshot.body.shirt_material())
-        stage.scene3d.instance(n.collar, room.compose(n.pose.chest), bloodshot.body.shirt_material())
+        stage.scene3d.instance(n.collar, room.compose(n.body.chest), bloodshot.body.shirt_material())
         stage.scene3d.instance(n.arms, room, bloodshot.figure.skin_material())
         let desk = bloodshot.Transform3D.at(v(0.0, bloodshot.desk.TOP, 0.0))
         stage.scene3d.instance(n.top, desk.compose(bloodshot.Transform3D.at(v(9.0, -0.4, 6.0))), bloodshot.desk.matte(v(0.060, 0.026, 0.012)))
@@ -101,13 +103,13 @@ impl bloodshot.Painter for Evening {
 
 priv fn study() -> bloodshot.Scene<Evening> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let pose = typing()
+    let body = stance().solve()
     let rig = Evening {
-        pose
-        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED)?
-        shirt: g.add(bloodshot.figure.mesh(bloodshot.body.Shirt { pose }, v(-8.6, -18.0, -5.4), v(8.6, -1.0, 7.4), 0.04)?)
+        body
+        figure: bloodshot.figure.Figure.sculpt(mut g)?
+        shirt: g.add(body.shirt_mesh(-14.0, 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
-        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, 0.4, 11.2), 0.03)?)
+        arms: g.add(body.arms_mesh(0.03)?)
         headset: g.add(bloodshot.body.headset()?)
         top: g.add(bloodshot.desk.slab(v(20.0, 0.4, 10.5), 0.3, 0.08)?)
         base: g.add(bloodshot.desk.slab(v(3.9, 0.17, 2.7), 0.15, 0.03)?)
