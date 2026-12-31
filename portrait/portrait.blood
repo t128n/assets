@@ -42,7 +42,7 @@ impl bloodshot.Painter for Bust {
             bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(7u64), environment: v(0.0080, 0.0076, 0.0076) }
         )
         let turn = 2.0 * std.f32.PI * bloodshot.secs(sample.t_ns) / bloodshot.secs(bloodshot.ms(TURN_MS))
-        let root = bloodshot.figure.turned(BODY_YAW + turn, v(NECK_X, 0.0, 0.0))
+        let root = bloodshot.figure.turned(BODY_YAW + turn, v(NECK_X, -0.40, 0.0))
         b.figure.place(mut stage.scene3d, root.compose(b.body.head), .Beauty)
         stage.scene3d.instance(b.shirt, root, bloodshot.body.shirt_material())
         stage.scene3d.instance(b.collar, root.compose(b.body.chest), bloodshot.body.shirt_material())

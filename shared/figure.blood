@@ -104,8 +104,13 @@ priv fn stroke(q: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, c: bloodshot.V
 priv fn skull(p: bloodshot.V3) -> f32 {
     let cranium = blob(v(p.x, p.y - 0.55, p.z), v(2.72, 2.92, 2.80), 2.28)
     // The jaw line climbs toward the ear.
-    let jaw = blob(v(p.x, p.y + 1.25 + 0.50 * (p.z - 1.6), p.z - 0.72), v(2.45, 2.34, 2.20), 2.7)
-    bloodshot.sdf_smin_cubic(cranium, jaw, 0.5)
+    let jaw = blob(v(p.x * (1.0 + 0.16 * step(-1.2, -3.5, p.y)), p.y + 1.25 + 0.50 * (p.z - 1.6), p.z - 0.72), v(2.45, 2.34, 2.20), 2.7)
+    // Cheekbones stand out and the eyes lie back, so the face turns in planes and not as a tube.
+    let m = v(std.f32.abs(p.x), p.y, p.z)
+    let cheek = blob(m.sub(v(1.45, -0.72, 2.00)), v(0.80, 0.58, 0.60), 2.0)
+    let socket = blob(m.sub(v(0.92, -0.04, 3.10)), v(0.74, 0.54, 0.50), 2.0)
+    let face = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(cranium, jaw, 0.5), cheek, 0.55)
+    bloodshot.sdf_smax_cubic(face, -socket, 0.40)
 }
 
 /// The neck joins the head to `chest`, body space seen from the head. When the head turns, the
@@ -127,16 +132,11 @@ priv fn neck(p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 {
 /// Skull and neck in one skin, the form the hair grows on.
 priv fn scalp(p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 { bloodshot.sdf_smin_cubic(skull(p), neck(p, chest), 0.30) }
 
-/// A blunt wedge: ridge, underside, two flanks and a front face.
+/// A round bridge that widens to the tip, with a wing on either side.
 priv fn nose(p: bloodshot.V3) -> f32 {
-    let x = std.f32.abs(p.x)
-    let z = p.z - 2.74
-    let ridge = (0.62 * (z - 0.20) + 0.75 * p.y) / 0.973
-    let under = (0.15 * z - (p.y + 1.02)) / 1.011
-    let flank = (x + 0.09 * z + 0.24 * (p.y + 1.0) - 0.60) / 1.032
-    let front = z - 1.02
-    let wedge = bloodshot.sdf_smax_cubic(bloodshot.sdf_smax_cubic(ridge, under, 0.16), front, 0.24)
-    std.f32.max(bloodshot.sdf_smax_cubic(wedge, flank, 0.20), -z - 0.6)
+    let bridge = bloodshot.body.limb(p, v(0.0, 0.40, 2.60), v(0.0, -0.62, 3.08), 0.25, 0.42)
+    let wing = v(std.f32.abs(p.x) - 0.33, p.y + 0.80, p.z - 2.92).length() - 0.23
+    bloodshot.sdf_smin_cubic(bridge, wing, 0.25)
 }
 
 /// Ear space: x out of the bowl, y up, z toward the face. The ear leans back and opens forward.
@@ -158,7 +158,7 @@ priv fn with_ear(head: f32, p: bloodshot.V3) -> f32 {
     let helix = std.f32.sqrt(rim_r * rim_r + (q.x - 0.08) * (q.x - 0.08)) - 0.185
     let tragus = blob(v(q.x + 0.02, q.y + 0.06, q.z - 0.50), v(0.20, 0.26, 0.20), 2.0)
     let ear = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(plate, helix, 0.14), tragus, 0.16)
-    let concha = blob(v(q.x - 0.02, q.y - 0.02, q.z - 0.04), v(0.74, 0.53, 0.38), 2.2)
+    let concha = blob(v(q.x - 0.02, q.y - 0.02, q.z - 0.04), v(0.40, 0.53, 0.38), 2.2)
     bloodshot.sdf_smax_cubic(bloodshot.sdf_smin_cubic(head, ear, 0.14), -concha, 0.16)
 }
 
@@ -180,8 +180,8 @@ priv fn hairline() -> Hairline {
         pt(1.12, -1.03), pt(0.74, -0.94), pt(0.30, -0.92), pt(-0.6, -0.92)
     ]
     let mouth: [bloodshot.Point2; 9] = [
-        pt(-0.6, -1.47), pt(0.10, -1.47), pt(0.60, -1.39), pt(1.00, -1.38), pt(1.02, -1.72)
-        pt(0.84, -2.02), pt(0.50, -2.24), pt(0.10, -2.31), pt(-0.6, -2.31)
+        pt(-0.6, -1.56), pt(0.10, -1.56), pt(0.52, -1.47), pt(0.84, -1.28), pt(0.95, -1.40)
+        pt(0.82, -1.74), pt(0.50, -1.98), pt(0.12, -2.07), pt(-0.6, -2.07)
     ]
     let face2: [bloodshot.Point2; 32] = [pt(0.0, 0.0); 32]
     let mouth2: [bloodshot.Point2; 18] = [pt(0.0, 0.0); 18]
@@ -200,7 +200,7 @@ priv fn Hairline.off_face(line: Hairline, u: f32, y: f32) -> f32 {
     if box > 0.5 { box } else { outline(line.face, u, y) }
 }
 priv fn Hairline.off_mouth(line: Hairline, u: f32, y: f32) -> f32 {
-    let box = std.f32.max(u - 1.02, std.f32.max(y + 1.38, -2.31 - y))
+    let box = std.f32.max(u - 0.95, std.f32.max(y + 1.28, -2.07 - y))
     if box > 0.5 { box } else { outline(line.mouth, u, y) }
 }
 
@@ -210,13 +210,13 @@ priv fn arc(p: bloodshot.V3) -> f32 { HEAD_RADIUS * std.f32.atan2(p.x, p.z) }
 /// The line runs over the ear, drops behind it and squares off at the nape.
 priv fn crop(p: bloodshot.V3) -> f32 {
     let u = std.f32.abs(arc(p))
-    let low = profile([pt(2.0, 0.25), pt(3.1, 0.20), pt(4.0, 0.10), pt(5.5, -2.50)], u)
-    let fade = profile([pt(3.6, 2.00), pt(5.2, 0.95)], u)
+    let low = profile([pt(2.0, 0.25), pt(3.1, 0.20), pt(3.8, 0.10), pt(5.6, -2.75)], u)
+    let fade = profile([pt(3.6, 2.00), pt(5.2, 1.60)], u)
     step(low, low + fade, p.y)
 }
 
 /// Beard length in [0, 1]: grows out of the sideburn and thins out toward the ear.
-priv fn beard(p: bloodshot.V3) -> f32 { step(0.05, -1.15, p.y) * step(0.62, 1.62, p.z) }
+priv fn beard(p: bloodshot.V3) -> f32 { step(0.05, -1.15, p.y) * step(0.15, 1.66, p.z) }
 
 /// Hair has volume only above this share of its full length. Below it, it is pigment on skin.
 priv const CROPPED: f32 = 0.70
@@ -240,40 +240,59 @@ priv fn coat(skin: f32, length: f32, inset: f32, depth: f32) -> f32 {
     std.f32.max(skin - thick, std.f32.max(0.3 * (CROPPED - length), -0.8 * (inset + 0.04)))
 }
 
-/// Locks of the fringe: middle, size and turn. No two are alike.
-priv const LOCKS: [[f32; 4]; 6] = [
-    [-1.66, 2.38, 0.50, 0.30], [-1.02, 2.31, 0.62, 0.46], [-0.28, 2.36, 0.56, 0.30]
-    [0.36, 2.29, 0.66, 0.50], [1.08, 2.36, 0.54, 0.34], [1.64, 2.41, 0.46, 0.20]
+/// One lock of clay hair: a swoop from the root over a bend to the tip.
+@derive(Copy)
+priv struct Lock { root: bloodshot.V3, bend: bloodshot.V3, tip: bloodshot.V3, from: f32, to: f32 }
+
+/// The locks on top. They rise at the forehead and sweep back to the character's left. No two are
+/// alike, so the hair does not look combed by a machine.
+priv const LOCKS: [Lock; 10] = [
+    Lock { root: bloodshot.V3 { x: -1.72, y: 2.20, z: 1.60 }, bend: bloodshot.V3 { x: -1.70, y: 3.20, z: 1.95 }, tip: bloodshot.V3 { x: -1.05, y: 3.42, z: 0.25 }, from: 0.36, to: 0.36 }
+    Lock { root: bloodshot.V3 { x: -1.05, y: 2.34, z: 2.06 }, bend: bloodshot.V3 { x: -0.85, y: 3.66, z: 2.56 }, tip: bloodshot.V3 { x: -0.15, y: 3.62, z: 0.40 }, from: 0.47, to: 0.42 }
+    Lock { root: bloodshot.V3 { x: -0.24, y: 2.26, z: 2.32 }, bend: bloodshot.V3 { x: 0.10, y: 3.98, z: 2.92 }, tip: bloodshot.V3 { x: 0.75, y: 3.66, z: 0.45 }, from: 0.54, to: 0.44 }
+    Lock { root: bloodshot.V3 { x: 0.56, y: 2.38, z: 2.24 }, bend: bloodshot.V3 { x: 1.00, y: 3.74, z: 2.62 }, tip: bloodshot.V3 { x: 1.38, y: 3.46, z: 0.40 }, from: 0.44, to: 0.40 }
+    Lock { root: bloodshot.V3 { x: 1.20, y: 2.32, z: 1.98 }, bend: bloodshot.V3 { x: 1.62, y: 3.30, z: 2.10 }, tip: bloodshot.V3 { x: 1.82, y: 3.05, z: 0.25 }, from: 0.38, to: 0.34 }
+    Lock { root: bloodshot.V3 { x: 1.72, y: 2.24, z: 1.55 }, bend: bloodshot.V3 { x: 2.05, y: 2.82, z: 1.40 }, tip: bloodshot.V3 { x: 2.10, y: 2.60, z: 0.00 }, from: 0.28, to: 0.26 }
+    Lock { root: bloodshot.V3 { x: -1.45, y: 2.95, z: 0.80 }, bend: bloodshot.V3 { x: -1.05, y: 3.60, z: 0.00 }, tip: bloodshot.V3 { x: -0.85, y: 2.95, z: -1.55 }, from: 0.44, to: 0.38 }
+    Lock { root: bloodshot.V3 { x: -0.50, y: 3.30, z: 0.75 }, bend: bloodshot.V3 { x: 0.05, y: 3.82, z: -0.25 }, tip: bloodshot.V3 { x: 0.20, y: 2.95, z: -1.95 }, from: 0.52, to: 0.42 }
+    Lock { root: bloodshot.V3 { x: 0.70, y: 3.25, z: 0.65 }, bend: bloodshot.V3 { x: 1.25, y: 3.52, z: -0.35 }, tip: bloodshot.V3 { x: 1.20, y: 2.55, z: -1.80 }, from: 0.46, to: 0.38 }
+    Lock { root: bloodshot.V3 { x: 1.45, y: 2.75, z: 0.45 }, bend: bloodshot.V3 { x: 1.92, y: 2.85, z: -0.35 }, tip: bloodshot.V3 { x: 1.80, y: 2.00, z: -1.45 }, from: 0.36, to: 0.30 }
 ]
 
-/// One fringe lock: a flat ellipsoid lying on the forehead, combed to the side.
-priv fn lock(u: f32, y: f32, h: f32, l: [f32; 4]) -> f32 {
-    let du = u - l[0]
-    let dy = y - l[1]
-    let c = std.f32.cos(l[3])
-    let s = std.f32.sin(l[3])
-    blob(v(c * du - s * dy, s * du + c * dy, h - 0.05), v(l[2], 0.56 * l[2], 0.19), 2.2)
+priv fn Lock.dist(l: Lock, p: bloodshot.V3) -> f32 {
+    // Out of reach of the blend with its neighbours a bound will do.
+    let middle = l.root.add(l.bend.mul(2.0)).add(l.tip).mul(0.25)
+    let far = p.sub(middle).length() - std.f32.max(l.root.sub(middle).length(), l.tip.sub(middle).length()) - l.from
+    if far > 0.5 { return far }
+    let best: f32 = 1.0e9
+    let from = l.root
+    for i in 1..9 {
+        let t = i.to_f32() / 8.0
+        let to = l.root.lerp(l.bend, t).lerp(l.bend.lerp(l.tip, t), t)
+        best = std.f32.min(best, bloodshot.body.limb(p, from, to, mix(l.from, l.to, t - 0.125), mix(l.from, l.to, t)))
+        from = to
+    }
+    best
 }
 
 priv fn hair(line: Hairline, p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 {
     let grown = scalp(p, chest)
-    if grown > 0.9 { return grown - 0.5 }
+    if grown > 1.9 { return grown - 1.3 }
     if grown < -0.9 { return -(grown + 0.3) }
     let u = arc(p)
     let bare = line.off_face(std.f32.abs(u), p.y)
-    // Cap: thickness follows the crop, so the fade sinks into the scalp.
-    let cap = coat(grown, crop(p), bare, 0.22)
-    let fringe: f32 = 1.0e9
-    if p.z > 0.3 && p.y > 1.2 {
-        for l in LOCKS { fringe = bloodshot.sdf_smin_cubic(fringe, lock(u, p.y, grown, l), 0.05) }
-    }
-    let top = bloodshot.sdf_smin_cubic(cap, fringe, 0.10)
-    // Beard: fuller on the chin and the moustache.
+    // The sides stay close to the scalp and sink into it with the fade. The volume is on top.
+    let sides = coat(grown, crop(p), bare, 0.12)
+    let top: f32 = 1.0e9
+    if p.y > 1.3 { for l in LOCKS { top = bloodshot.sdf_smin_cubic(top, l.dist(p), 0.24) } }
+    let crown = bloodshot.sdf_smin_cubic(sides, top, 0.30)
+    // Beard: fuller on the chin and the moustache, in broad combed strands.
     let face = skull(p)
-    let full = 0.15 + 0.05 * step(1.5, 0.3, std.f32.abs(u))
+    let comb = 0.045 * step(-1.2, -2.0, p.y) * std.f32.cos(4.4 * u + 0.9 * std.f32.sin(1.2 * p.y) + 0.6)
+    let full = 0.15 + 0.05 * step(1.5, 0.3, std.f32.abs(u)) + comb
     let mask = line.off_mouth(std.f32.abs(u), p.y)
     let chin = coat(face, beard(p), std.f32.min(bare, mask), full)
-    std.f32.max(std.f32.min(top, chin), -(grown + 0.3))
+    std.f32.max(std.f32.min(crown, chin), -(grown + 0.3))
 }
 
 // ── Expression ──────────────────────────────────────────────────────────────
@@ -299,7 +318,7 @@ pub struct Face { pub lids: [Lids; 2], pub brows: [Brow; 2], pub gaze: bloodshot
 /// Relaxed, with a smile that rides higher on the right.
 pub fn smirk() -> Face {
     Face {
-        lids: [Lids { upper: 0.20, lower: 0.05 }, Lids { upper: 0.24, lower: 0.10 }]
+        lids: [Lids { upper: 0.07, lower: 0.09 }, Lids { upper: 0.10, lower: 0.13 }]
         brows: [Brow { lift: 0.05 }, Brow {}], gaze: pt(0.0, 0.0), mouth: Mouth { skew: 0.10 }
     }
 }
@@ -308,7 +327,7 @@ pub fn smirk() -> Face {
 pub fn puzzled() -> Face {
     Face {
         lids: [Lids { upper: 0.04, lower: 0.0 }, Lids { upper: 0.12, lower: 0.06 }]
-        brows: [Brow { lift: 0.26, slant: 0.06 }, Brow { lift: 0.02, slant: -0.10 }], gaze: pt(0.6, -0.5)
+        brows: [Brow { lift: 0.26, slant: 0.06 }, Brow { lift: 0.02, slant: -0.10 }], gaze: pt(0.7, -0.9)
         mouth: Mouth { smile: 0.10, skew: -0.05, wide: 0.42, open: 0.55 }
     }
 }
@@ -321,18 +340,21 @@ pub fn focused() -> Face {
     }
 }
 
+/// Distance of an eye from the middle of the face, along the skin.
+priv const EYE: f32 = 0.86
+
 /// Eye space: x away from the nose and y up from the middle of the eye, z above the skin.
-priv fn eye_space(p: bloodshot.V3) -> bloodshot.V3 { v(std.f32.abs(arc(p)) - 1.02, p.y + 0.10, skull(p)) }
+priv fn eye_space(p: bloodshot.V3) -> bloodshot.V3 { v(std.f32.abs(arc(p)) - EYE, p.y + 0.10, skull(p)) }
 
 /// Heights that the edges of the lids reach in eye space.
-priv fn Lids.edges(l: Lids) -> bloodshot.Point2 { pt(mix(-0.46, 0.34, l.lower), mix(0.44, -0.32, l.upper)) }
+priv fn Lids.edges(l: Lids) -> bloodshot.Point2 { pt(mix(-0.54, 0.40, l.lower), mix(0.52, -0.38, l.upper)) }
 
 /// Lids as a thin shell of skin over the eye, cut along their edges.
 priv fn Face.with_lids(f: Face, skin: f32, p: bloodshot.V3) -> f32 {
     if p.z < 1.2 || std.f32.abs(p.y + 0.10) > 0.8 { return skin }
     let q = eye_space(p)
     let edge = f.lids[if p.x > 0.0 { 0 } else { 1 }].edges()
-    let shell = blob(q, v(0.315, 0.455, 0.125), 2.1)
+    let shell = blob(q, v(0.370, 0.530, 0.130), 2.1)
     // The upper lid hangs a little lower at the outer corner.
     let upper = bloodshot.sdf_smax_cubic(shell, edge.y - 0.12 * q.x - q.y, 0.05)
     let lower = bloodshot.sdf_smax_cubic(shell, q.y - edge.x, 0.05)
@@ -341,7 +363,7 @@ priv fn Face.with_lids(f: Face, skin: f32, p: bloodshot.V3) -> f32 {
 
 /// The line of the mouth: corner, middle and corner in surface space, `drop` below the lips.
 priv fn Mouth.line(m: Mouth, q: bloodshot.V3, drop: f32, girth: f32) -> f32 {
-    let corner = v(-m.wide, -1.82 + 0.26 * m.smile, 0.84 * girth)
+    let corner = v(-m.wide, -1.82 + 0.26 * m.smile, 0.55 * girth)
     stroke(v(q.x, q.y + m.skew * q.x, q.z), corner, v(0.0, -1.82 - 0.26 * m.smile - drop, girth), v(m.wide, corner.y, corner.z), 2.6)
 }
 
@@ -355,22 +377,22 @@ impl bloodshot.SdfField for Head {
     fn dist(f: Head, p: bloodshot.V3) -> f32 {
         let side = if p.x > 0.0 { 0u64 } else { 1u64 }
         match f.part {
-            .Skin => f.face.with_lids(with_ear(bloodshot.sdf_smin_cubic(scalp(p, f.chest), nose(p), 0.07), p), p)
+            .Skin => f.face.with_lids(with_ear(bloodshot.sdf_smin_cubic(scalp(p, f.chest), nose(p), 0.20), p), p)
             .Hair => hair(f.line, p, f.chest)
             .Brow => {
                 let b = f.face.brows[side]
                 let u = std.f32.abs(arc(p))
-                stroke(v(u, p.y - b.lift + b.slant * (u - 0.9), skull(p)), v(0.39, 0.45, 0.19), v(1.02, 0.71, 0.26), v(1.57, 0.47, 0.155), 1.25)
+                stroke(v(u, p.y - b.lift + b.slant * (u - 0.9), skull(p)), v(0.32, 0.64, 0.150), v(0.92, 0.88, 0.215), v(1.48, 0.56, 0.115), 1.25)
             }
             .Eye => {
                 let q = eye_space(p)
                 let out: f32 = if p.x > 0.0 { 1.0 } else { -1.0 }
-                blob(v(q.x - 0.07 * f.face.gaze.x * out, q.y - 0.06 * f.face.gaze.y, q.z), v(0.235, 0.375, 0.07), 2.0)
+                blob(v(q.x - 0.07 * f.face.gaze.x * out, q.y - 0.06 * f.face.gaze.y, q.z), v(0.285, 0.440, 0.08), 2.0)
             }
             .Glint => {
                 // On the same side of both eyes, as one lamp would leave it, and under the lid.
-                let q = v(arc(p) - (if p.x > 0.0 { 1.02 } else { -1.02 }) - 0.07 * f.face.gaze.x, p.y + 0.10 - 0.06 * f.face.gaze.y, skull(p))
-                let spot = blob(v(q.x + 0.085, q.y - 0.135, q.z - 0.055), v(0.062, 0.078, 0.030), 2.0)
+                let q = v(arc(p) - (if p.x > 0.0 { EYE } else { -EYE }) - 0.07 * f.face.gaze.x, p.y + 0.10 - 0.06 * f.face.gaze.y, skull(p))
+                let spot = blob(v(q.x + 0.095, q.y - 0.150, q.z - 0.065), v(0.078, 0.096, 0.030), 2.0)
                 std.f32.max(spot, p.y + 0.10 - f.face.lids[side].edges().y + 0.02)
             }
             .Lip => {
@@ -436,10 +458,10 @@ priv fn steep_mesh<F: bloodshot.SdfField + std.Copy>(field: F, lo: bloodshot.V3,
 
 /// Warmth of the skin in [0, 1], where blood runs close under it: nose, ears and cheeks.
 priv fn flush(p: bloodshot.V3) -> f32 {
-    let nose = step(1.05, 0.30, p.sub(v(0.0, -0.78, 3.55)).length())
+    let nose = step(1.05, 0.30, p.sub(v(0.0, -0.70, 3.38)).length())
     let ear = step(1.25, 0.70, ear_space(p).length())
     let cheek = step(0.95, 0.10, v(std.f32.abs(arc(p)) - 1.52, p.y + 0.82, 0.0).length()) * step(1.0, 1.6, p.z)
-    ui.clamp01(0.70 * nose + 0.28 * ear + 0.45 * cheek)
+    ui.clamp01(0.70 * nose + 0.12 * ear + 0.45 * cheek)
 }
 
 /// Tint of the skin where it is `warm`, from 0 to 1.
@@ -475,99 +497,6 @@ pub fn paint<T: Tint + std.Copy>(mut g: bloodshot.Geometry3D, move m: bloodshot.
     g.painted_mesh(move m, tone.view_of())?
 }
 
-/// Combing direction: away from the crown on the scalp, down on the beard, outward on the brows.
-priv fn comb(p: bloodshot.V3, n: bloodshot.V3, brows: bool) -> bloodshot.V3 {
-    let want = if brows {
-        v(if p.x < 0.0 { -1.0 } else { 1.0 }, 0.15, -0.3)
-    } else if p.y < -0.3 && p.z > 0.0 {
-        v(0.0, -1.0, 0.25)
-    } else {
-        p.sub(v(0.35, 3.6, -1.1)).unit()
-    }
-    want.sub(n.mul(want.dot(n))).unit()
-}
-
-/// One short fibre, from the root over a bend to the tip.
-@derive(Copy)
-priv struct Fibre { seed: u64, root: bloodshot.V3, bend: bloodshot.V3, tip: bloodshot.V3 }
-
-@derive(Copy)
-priv enum Coat { Hair, Stubble, Brow }
-
-/// Middle of the clump that `p` belongs to: the nearest of a cloud of points, one at random in
-/// each cell of a grid, so the grid itself does not show.
-priv fn clump(p: bloodshot.V3) -> bloodshot.V3 {
-    let size: f32 = 0.19
-    let q = p.mul(1.0 / size)
-    let best = q
-    let near: f32 = 1.0e9
-    for i in 0..27 {
-        let x = std.f32.floor(q.x) + (i % 3).to_f32() - 1.0
-        let y = std.f32.floor(q.y) + ((i / 3) % 3).to_f32() - 1.0
-        let z = std.f32.floor(q.z) + (i / 9).to_f32() - 1.0
-        let id = ((x + 64.0) * 16384.0 + (y + 64.0) * 128.0 + z + 64.0).to_u64()
-        let c = v(x + hash01(id, 11u64), y + hash01(id, 12u64), z + hash01(id, 13u64))
-        let d = c.sub(q).length()
-        if d < near { near = d; best = c }
-    }
-    best.mul(size)
-}
-
-/// Fibres on the triangles of `span`, `per_unit` to a unit of area. They thin out with the crop,
-/// differ in length, lean together in clumps, and a few stand off as strays.
-priv fn fibres(line: Hairline, m: bloodshot.Mesh3D, per_unit: f32, kind: Coat, chest: bloodshot.Transform3D, span: Span) -> Vec<Fibre> {
-    let out: Vec<Fibre> = []
-    for t in span.from..span.to {
-        let i = m.indices[3 * t].to_u64()
-        let a = m.positions[i]
-        let b = m.positions[m.indices[3 * t + 1].to_u64()]
-        let c = m.positions[m.indices[3 * t + 2].to_u64()]
-        let chance = 0.5 * b.sub(a).cross(c.sub(a)).length() * per_unit
-        if hash01(t, 1u64) > chance { continue }
-        let length = match kind {
-            .Hair => if scalp(a, chest) < 0.0 { 0.0 } else { mix(0.45, 1.0, volume(std.f32.max(crop(a), beard(a)))) }
-            .Stubble => 0.42 * stubble(line, a, chest)
-            .Brow => 0.62
-        }
-        if hash01(t, 5u64) * 0.42 > length { continue }
-        let n = m.normals[i]
-        let along = comb(a, n, match kind { .Brow => true, _ => false })
-        let lean = 1.5 * (hash01(t, 2u64) - 0.5)
-        let flow = along.mul(std.f32.cos(lean)).add(n.cross(along).mul(std.f32.sin(lean)))
-        // Most fibres are short and a few are long.
-        let vary = hash01(t, 3u64)
-        let stray = hash01(t, 4u64) < 0.02
-        let len = 0.100 * length * (0.45 + 0.95 * vary * vary) * (if stray { 1.7 } else { 1.0 })
-        let rise: f32 = if stray { 0.75 } else { 0.36 }
-        let tip = a.add(n.mul(rise * len)).add(flow.mul(len))
-        let home = clump(a).add(along.mul(0.8 * len))
-        let pull = home.sub(tip)
-        let gather = pull.sub(n.mul(pull.dot(n))).mul(if stray { 0.0 } else { 0.50 * hash01(t, 6u64) * length })
-        out.push(Fibre { seed: t, root: a.sub(n.mul(0.01)), bend: a.add(n.mul(0.62 * rise * len)).add(flow.mul(0.45 * len)).add(gather.mul(0.3)), tip: tip.add(gather) })
-    }
-    out
-}
-
-/// Grows a coat on the outside of `m`.
-priv fn grow(mut g: bloodshot.Groom3D, line: Hairline, m: bloodshot.Mesh3D, per_unit: f32, kind: Coat, chest: bloodshot.Transform3D)
-    needs { std.tasks.Tasks } fails { bloodshot.Error } {
-    let zero = v(0.0, 0.0, 0.0)
-    let parts = spans(m.indices.len() / 3)
-    let grown = std.tasks.par_map(parts.view_of()) { s => fibres(line, m, per_unit, kind, chest, s) }
-    for part in grown {
-        for f in part {
-            let knots = [
-                bloodshot.HairKnot3D { center: f.root, side_n: zero, side_b: zero, v: 0.0 }
-                bloodshot.HairKnot3D { center: f.bend, side_n: zero, side_b: zero, v: 0.5 }
-                bloodshot.HairKnot3D { center: f.tip, side_n: zero, side_b: zero, v: 1.0 }
-            ]
-            g.guide(bloodshot.HairGuide3D {
-                seed: f.seed.to_u32(), count: 1u32, radius: 0.0032, clump: 0.0, frizz: 0.0, flyaways: 0.0, taper: 0.6, trim: 0.0
-            }, knots, knots)?
-        }
-    }
-}
-
 // ── Figure ──────────────────────────────────────────────────────────────────
 
 /// Registered head meshes. Dress the body per asset.
@@ -581,7 +510,6 @@ pub struct Figure {
     priv lip: bloodshot.MeshId
     /// The dark between parted lips.
     priv gap: Option<bloodshot.MeshId>
-    priv fur: bloodshot.MeshId
 }
 
 /// The head with the expression `face`, on a neck that reaches down to `chest`, body space seen
@@ -590,20 +518,15 @@ pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, face: Face, chest: bloodshot.T
     let line = hairline()
     let cell: f32 = 0.016
     let skin = mesh(Head { line, part: .Skin, face, chest }, v(-3.8, -5.95, -3.4), v(3.8, 4.1, 4.4), cell)?
-    let hair = steep_mesh(Head { line, part: .Hair, face, chest }, v(-3.3, -4.5, -3.4), v(3.3, 4.1, 3.5), cell, 3.0)?
+    let hair = steep_mesh(Head { line, part: .Hair, face, chest }, v(-3.3, -4.5, -3.4), v(3.3, 4.8, 3.9), 0.022, 2.0)?
     let brow = steep_mesh(Head { line, part: .Brow, face, chest }, v(-3.2, -0.5, 0.0), v(3.2, 1.8, 3.5), cell, 3.0)?
     let eye = steep_mesh(Head { line, part: .Eye, face, chest }, v(-3.2, -0.6, 0.0), v(3.2, 0.6, 3.5), 0.012, 3.0)?
     let lip = steep_mesh(Head { line, part: .Lip, face, chest }, v(-3.2, -2.4, 0.0), v(3.2, -1.0, 3.5), 0.010, 3.0)?
     let glint = steep_mesh(Head { line, part: .Glint, face, chest }, v(-1.6, -0.4, 1.8), v(1.6, 0.4, 3.2), 0.006, 3.0)?
     let gap: Option<bloodshot.MeshId> = if face.mouth.open > 0.0 { .Some(g.add(steep_mesh(Head { line, part: .Gap, face, chest }, v(-1.0, -2.6, 1.8), v(1.0, -1.4, 3.4), 0.010, 3.0)?)) } else { .None }
-    let fur = bloodshot.Groom3D { strand_dye: true }
-    grow(mut fur, line, hair, 9000.0, .Hair, chest)?
-    // Stubble fills the fade, so the hair has no edge.
-    grow(mut fur, line, skin, 5000.0, .Stubble, chest)?
-    grow(mut fur, line, brow, 9000.0, .Brow, chest)?
     Figure {
         skin: paint(mut g, move skin, HeadTint { line, chest })?, hair: g.add(move hair), brow: g.add(move brow)
-        eye: g.add(move eye), glint: g.add(move glint), lip: g.add(move lip), gap, fur: g.groom(move fur)?
+        eye: g.add(move eye), glint: g.add(move glint), lip: g.add(move lip), gap
     }
 }
 
@@ -615,11 +538,9 @@ pub fn skin_material() -> bloodshot.Material3D {
 /// Place the head as `pass` sees it. `head` maps head space to the world.
 pub fn Figure.place(f: Figure, mut s: bloodshot.Scene3D, head: bloodshot.Transform3D, pass: bloodshot.studio.Pass) {
     s.instance(f.skin, head, bloodshot.studio.finish(pass, skin_material()))
-    let brown = bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.030, 0.0165, 0.0098), roughness: 0.9, specular_weight: 0.2 })
+    let brown = bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.046, 0.024, 0.014), roughness: 0.62, specular_weight: 0.45 })
     s.instance(f.hair, head, brown)
     s.instance(f.brow, head, brown)
-    let strand = bloodshot.studio.finish(pass, bloodshot.Material3D { fiber: true, albedo: v(0.044, 0.026, 0.017), roughness: 0.7 })
-    s.instance(f.fur, head, strand)
     s.instance(f.eye, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.012, 0.010, 0.009), roughness: 0.45, specular_weight: 0.5 }))
     s.instance(f.glint, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.9, 0.86, 0.80), emission: v(0.55, 0.50, 0.44), roughness: 0.5 }))
     s.instance(f.lip, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.19, 0.030, 0.014), roughness: 0.6 }))

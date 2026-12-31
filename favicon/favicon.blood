@@ -15,9 +15,9 @@ impl bloodshot.Painter for Icon {
     fn draw(i: Icon, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
         view.stack("Favicon", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
         let pass = bloodshot.studio.pass_at(sample.frame, VIEWS)
-        let middle = HEAD.add(v(0.0, 0.42, 0.0))
+        let middle = HEAD.add(v(0.0, 0.60, 0.0))
         // The neck runs off the bottom of the frame.
-        bloodshot.studio.begin(mut stage, pass, middle, 7.0, 0.0)
+        bloodshot.studio.begin(mut stage, pass, middle, 7.7, 0.0)
         i.figure.place(mut stage.scene3d, bloodshot.figure.turned(0.0, HEAD), pass)
         bloodshot.studio.light(mut stage, pass, i.panel, i.floor, middle)
     }
