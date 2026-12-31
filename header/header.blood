@@ -16,88 +16,19 @@ priv const DESK_YAW: f32 = 3.99
 
 // ── Pose ────────────────────────────────────────────────────────────────────
 
-priv fn seated() -> bloodshot.body.Pose {
+priv fn seated() -> bloodshot.body.Pose fails { bloodshot.Error } {
     let chest = bloodshot.body.bent(0.05, 0.26)
-    let neck = chest.compose(bloodshot.Transform3D.at(v(0.0, bloodshot.figure.HEAD_Y, 0.0)))
     // The left hand types with the forearm resting on the desk edge.
-    let left = bloodshot.body.Arm.at(
-        chest, bloodshot.body.low_shoulder(1.0), v(6.2, -9.75, 3.4)
+    let left = bloodshot.body.Arm.reach(
+        chest, bloodshot.body.shoulder(1.0), v(7.0, -12.0, 3.4)
         bloodshot.body.hand_at(v(2.9, -9.35, 8.3), v(-0.22, -0.08, 1.0), v(0.10, 1.0, 0.10)), 0.0
-    )
+    )?
     // The right elbow stands on the desk and the chin rests on the fist.
-    let right = bloodshot.body.Arm.at(
-        chest, bloodshot.body.low_shoulder(-1.0), v(-3.6, -9.7, 6.2)
-        bloodshot.body.hand_at(v(-0.5, -4.1, 5.3), v(0.30, 1.0, 0.0), v(-0.2, 0.0, 1.0)), 1.0
-    )
-    bloodshot.body.Pose { chest, head: neck.compose(bloodshot.body.tilted(0.07)).pitch(-0.04), arms: [left, right] }
-}
-
-// ── Body ────────────────────────────────────────────────────────────────────
-
-// Only ever seen from behind, so this body is simpler than the one in shared/body.blood.
-
-/// Three-jointed finger from `root`, bending toward the palm by the given angles.
-priv fn finger(p: bloodshot.V3, root: bloodshot.V3, bend: bloodshot.V3) -> f32 {
-    let a = root.add(v(0.0, -std.f32.sin(bend.x), std.f32.cos(bend.x)).mul(0.66))
-    let b = a.add(v(0.0, -std.f32.sin(bend.y), std.f32.cos(bend.y)).mul(0.50))
-    let c = b.add(v(0.0, -std.f32.sin(bend.z), std.f32.cos(bend.z)).mul(0.36))
-    std.f32.min(bloodshot.body.limb(p, root, a, 0.26, 0.25), std.f32.min(bloodshot.body.limb(p, a, b, 0.25, 0.23), bloodshot.body.limb(p, b, c, 0.23, 0.20)))
-}
-
-priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
-    let q = v(p.x * thumb, p.y, p.z)
-    let out = bloodshot.figure.blob(q, v(0.94, 0.42, 1.0), 2.4)
-    for i in 0..4 {
-        // Index finger first; the outer fingers sit further back and bend a little more.
-        let k = i.to_f32()
-        let root = v(0.66 - 0.44 * k, 0.06, 0.78 - 0.07 * std.f32.abs(k - 1.0))
-        let bend = v(-0.12, 0.42, 0.95).lerp(v(1.05, 2.55, 3.75), curl).add(v(0.05, 0.06, 0.06).mul(k))
-        out = bloodshot.sdf_smin_cubic(out, finger(q, root, bend), 0.10)
-    }
-    let base = v(0.70, -0.12, -0.35)
-    let joint = v(1.22, -0.26, 0.35).lerp(v(1.10, -0.42, 0.45), curl)
-    let tip = v(1.18, -0.42, 0.98).lerp(v(0.42, -0.82, 0.88), curl)
-    let digit = std.f32.min(bloodshot.body.limb(q, base, joint, 0.36, 0.28), bloodshot.body.limb(q, joint, tip, 0.28, 0.22))
-    bloodshot.sdf_smin_cubic(out, digit, 0.22)
-}
-
-/// Bare arm, from inside the sleeve to the fingertips.
-priv fn arm(a: bloodshot.body.Arm, p: bloodshot.V3) -> f32 {
-    let wrist = a.hand.point(v(0.0, 0.0, -1.15))
-    let upper = bloodshot.body.limb(p, a.shoulder.lerp(a.elbow, 0.45), a.elbow, 1.10, 0.84)
-    let belly = a.elbow.lerp(wrist, 0.30)
-    let fore = std.f32.min(bloodshot.body.limb(p, a.elbow, belly, 0.84, 0.93), bloodshot.body.limb(p, belly, wrist, 0.93, 0.60))
-    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(upper, fore, 0.35), hand(bloodshot.body.local(a.hand, p), a.thumb, a.curl), 0.45)
-}
-
-@derive(Copy)
-priv struct Arms { pose: bloodshot.body.Pose }
-impl bloodshot.SdfField for Arms {
-    fn dist(f: Arms, p: bloodshot.V3) -> f32 { std.f32.min(arm(f.pose.arms[0], p), arm(f.pose.arms[1], p)) }
-}
-
-@derive(Copy)
-priv struct Shirt { pose: bloodshot.body.Pose }
-impl bloodshot.SdfField for Shirt {
-    fn dist(f: Shirt, p: bloodshot.V3) -> f32 {
-        // The chest moves with the collar; the waist stays on the seat.
-        let q = bloodshot.body.local(f.pose.chest, p)
-        let r = std.f32.sqrt(q.x * q.x + q.z * q.z)
-        let h = bloodshot.figure.neckline(q)
-        let chest = bloodshot.figure.blob(v(q.x, q.y + 7.9, q.z), v(4.9, 4.9, 3.2), 2.5)
-        let back = bloodshot.figure.blob(v(q.x, q.y + 6.4, q.z + 0.9), v(4.3, 3.9, 2.8), 2.2)
-        let waist = bloodshot.figure.blob(v(p.x, p.y + 14.0, p.z - bloodshot.body.HIPS.z), v(4.3, 5.4, 3.1), 2.8)
-        let trunk = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(chest, back, 0.6), waist, 1.6)
-        let trapezius = 0.32 * (h + 0.44 + 3.0 * (r - 2.5))
-        let out = bloodshot.sdf_smin_cubic(trunk, trapezius, 0.6)
-        for a in f.pose.arms {
-            let hem = a.shoulder.lerp(a.elbow, 0.78)
-            let axis = a.elbow.sub(a.shoulder).unit()
-            let sleeve = bloodshot.sdf_smax_cubic(bloodshot.body.limb(p, a.shoulder, a.elbow, 1.62, 1.40), p.sub(hem).dot(axis), 0.20)
-            out = bloodshot.sdf_smin_cubic(out, sleeve, 0.9)
-        }
-        bloodshot.sdf_smax_cubic(out, 0.87 * (h + 0.47 + 0.50 * (r - 2.55)), 0.4)
-    }
+    let right = bloodshot.body.Arm.reach(
+        chest, bloodshot.body.shoulder(-1.0), v(-5.5, -12.0, 4.0)
+        bloodshot.body.hand_at(v(-0.4, -4.05, 5.7), v(0.25, 1.0, -0.15), v(-0.2, 0.0, 1.0)), 1.0
+    )?
+    bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.07, 0.04, 0.0), arms: [left, right] }
 }
 
 // ── Fields ──────────────────────────────────────────────────────────────────
@@ -204,14 +135,13 @@ impl bloodshot.Painter for Night {
 
 priv fn study() -> bloodshot.Scene<Night> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let figure = bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.STOCKY, true)?
-    let pose = seated()
+    let pose = seated()?
     let rig = Night {
         pose
-        figure
-        shirt: g.add(bloodshot.figure.mesh(Shirt { pose }, v(-8.4, -18.0, -5.4), v(8.4, -1.0, 7.0), 0.04)?)
-        collar: g.add(bloodshot.figure.mesh(bloodshot.figure.Cloth.Collar, v(-3.0, -5.6, -3.0), v(3.0, -0.8, 3.0), 0.02)?)
-        arms: g.add(bloodshot.figure.mesh(Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 11.2), 0.03)?)
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED, true)?
+        shirt: g.add(bloodshot.figure.mesh(bloodshot.body.Shirt { pose }, v(-8.6, -18.0, -5.4), v(8.6, -1.0, 7.4), 0.04)?)
+        collar: g.add(bloodshot.body.collar()?)
+        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 11.2), 0.03)?)
         chair: g.add(bloodshot.figure.mesh(bloodshot.desk.Prop.Chair, v(-5.0, -17.2, -5.4), v(5.0, -8.0, -2.6), 0.04)?)
         desk: bloodshot.desk.Desk.build(mut g)?
         clay: Clay {

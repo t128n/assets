@@ -9,8 +9,6 @@ namespace bloodshot.figure
 priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 priv fn pt(u: f32, y: f32) -> bloodshot.Point2 { bloodshot.pt2(u, y) }
 
-/// Height of head space above body space, on the shared neck axis.
-pub const HEAD_Y: f32 = 1.47
 /// Mean head radius, which turns azimuth into arc length.
 priv const HEAD_RADIUS: f32 = 2.6
 
@@ -315,30 +313,6 @@ priv fn headset_material() -> bloodshot.Material3D {
     bloodshot.Material3D { albedo: v(0.030, 0.030, 0.034), roughness: 0.42, specular_weight: 0.8 }
 }
 
-// ── Shirt ───────────────────────────────────────────────────────────────────
-
-@derive(Copy)
-pub enum Cloth { Collar }
-
-/// Height above the neckline, a plane that dips toward the chest.
-pub fn neckline(p: bloodshot.V3) -> f32 {
-    p.y + 2.44 + 0.28 * p.z + 0.20 * std.f32.sqrt(p.z * p.z + 0.3)
-}
-
-impl bloodshot.SdfField for Cloth {
-    fn dist(c: Cloth, p: bloodshot.V3) -> f32 {
-        let r = std.f32.sqrt(p.x * p.x + p.z * p.z)
-        let h = neckline(p)
-        match c {
-            .Collar => {
-                let flare = 0.46 * std.f32.pow(ui.clamp01(-h / 0.50), 1.25)
-                let wall = std.f32.abs(r - 2.06 - flare) - 0.105
-                bloodshot.sdf_smax_cubic(wall * 0.8, std.f32.abs(h + 0.25) - 0.27, 0.16)
-            }
-        }
-    }
-}
-
 // ── Meshes ──────────────────────────────────────────────────────────────────
 
 pub fn mesh<F: bloodshot.SdfField + std.Copy>(field: F, lo: bloodshot.V3, hi: bloodshot.V3, cell: f32)
@@ -421,7 +395,7 @@ pub struct Figure {
     priv headset: Option<bloodshot.MeshId>
 }
 
-/// The neck of the busts seen up close or from behind.
+/// The neck of a head without a body, which runs off the frame.
 pub const STOCKY: Throat = Throat { girth: 1.90, reach: 5.9 }
 /// The neck on the full body: sturdy, but narrower than the head. It ends inside the collar, so
 /// it stays there when the head lifts.

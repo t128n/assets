@@ -27,7 +27,7 @@ These are the defaults for the character in every scene. [avatar.png](../avatar/
 - **Hands:** small and simple, with short, thick fingers.
 - **Edges of the shirt:** thick and round, with a rolled collar and rolled sleeve hems.
 - **Head:** the head, hair, beard and face are settled. Change them only when asked for that exact part.
-- **One body:** sizes and bone lengths live in `shared/body.blood`. A scene sets the pose, never the body. The header is the one exception and still draws its own older body.
+- **One body:** sizes and bone lengths live in `shared/body.blood`. A scene sets the pose, never the body.
 
 The way the body is built follows the figure on [joshwcomeau.com](https://www.joshwcomeau.com/). Borrow only the construction. The face, the proportions and the palette are our own.
 
@@ -45,7 +45,7 @@ For a change to the character:
 1. Change one thing at a time and render a draft of the avatar.
 2. Look at it from all sides, for example with `./scripts/render.sh --draft avatar 24` for the back. The avatar has 48 views.
 3. Show the draft beside the committed image and wait for approval.
-4. Render every scene that shares the body: avatar, card, 404 page and portrait, with `portrait/turnaround.png` from frames 218, 188, 158 and 98. Then run `./scripts/animate.sh avatar` and `./scripts/web.sh`.
+4. Render every scene with a body: avatar, card, header, 404 page and portrait, with `portrait/turnaround.png` from frames 218, 188, 158 and 98. Then run `./scripts/animate.sh avatar` and `./scripts/web.sh`.
 
 ## X header
 
