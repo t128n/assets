@@ -24,6 +24,14 @@ impl bloodshot.SdfField for Lines {
     }
 }
 
+/// The cards hop one after another, as if a new message came in.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    if part == 0 { return bloodshot.Transform3D {} }
+    // A card and its lines move together.
+    let from = 0.13 * ((part - 1) / 2).to_f32()
+    bloodshot.Transform3D.at(v(0.0, 0.62 * bloodshot.studio.hop(t, from, from + 0.32), 0.0))
+}
+
 priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let rack = g.add(bloodshot.figure.mesh(Rack {}, v(-4.6, -4.9, -2.1), v(4.6, 4.9, 2.1), 0.05)?)
@@ -43,7 +51,7 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
         parts.push(bloodshot.studio.Part { mesh: card, at: lean, albedo: paper })
         parts.push(bloodshot.studio.Part { mesh: lines, at: lean.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.14))), albedo: text })
     }
-    bloodshot.studio.film("Shelves", bloodshot.studio.Model { parts: move parts, middle: v(0.0, 4.5, 0.0), units: 13.2, yaw: -0.45 }, move g)?
+    bloodshot.studio.film("Shelves", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.5, 0.0), units: 13.2, yaw: -0.45 }, move g)?
 }
 
 pub fn main() -> u8 {

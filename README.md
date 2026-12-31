@@ -34,11 +34,12 @@ The first run downloads a pinned Bloodshot version and its toolchain into `.bloo
 `web/` holds the files a site embeds. After changing an asset, export them again:
 
 ```sh
-./scripts/spin.sh   # the avatar's full turn, writes avatar/avatar-spin.webp
-./scripts/web.sh    # icons, favicon, link preview and 404 image, writes web/
+./scripts/animate.sh           # all hover animations: <name>/<name>-hover.webp and avatar/avatar-spin.webp
+./scripts/animate.sh torbit    # one of them
+./scripts/web.sh               # everything a site embeds, writes web/
 ```
 
-`spin.sh` needs libwebp (`brew install webp`). Frame 0 of `avatar-spin.webp` matches `avatar.webp`, so a page can swap them on hover.
+`animate.sh` needs libwebp (`brew install webp`). Each animation loops and starts on the view of its still image, so a page can swap one for the other on hover.
 
 ## Check
 
@@ -56,4 +57,4 @@ git config core.hooksPath .githooks # once per clone: check affected assets befo
 Create `<name>/<name>.blood` with `namespace bloodshot.<name>`, then run `./scripts/render.sh <name>`.
 The character lives in [shared/figure.blood](shared/figure.blood); use `bloodshot.figure` to place them in a new scene.
 Their body is in [shared/body.blood](shared/body.blood), desk props and colours in [shared/desk.blood](shared/desk.blood).
-For an object on a transparent background, build a `bloodshot.studio.Model`; [torbit.blood](torbit/torbit.blood) is a short example.
+For an object on a transparent background, build a `bloodshot.studio.Model`; [torbit.blood](torbit/torbit.blood) is a short example. Its `motion` function is the hover animation.
