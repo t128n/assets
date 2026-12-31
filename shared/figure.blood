@@ -119,8 +119,9 @@ priv fn neck(p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 {
         let nape = bloodshot.body.limb(p, v(0.62 * side, -1.0, -1.25), chest.point(v(0.95 * side, -3.6, -0.75)), 0.60, 0.72)
         out = bloodshot.sdf_smin_cubic(out, std.f32.min(strand, nape), 0.30)
     }
-    // It ends inside the shirt.
-    std.f32.max(out, -5.7 - p.y)
+    // It fits through the collar and ends inside the shirt.
+    let fitted = bloodshot.sdf_smax_cubic(out, bloodshot.body.collar_room(bloodshot.body.local(chest, p)), 0.12)
+    std.f32.max(fitted, -5.7 - p.y)
 }
 
 /// Skull and neck in one skin, the form the hair grows on.

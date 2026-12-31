@@ -15,7 +15,7 @@
 - Skin lets in a little light and is warmer at the nose, ears, knuckles and elbows.
 - Broad build: sturdy neck, full chest and middle, thick arms. Never slim.
 - The neck is short and narrower than the head, and slopes into round shoulders about twice as wide as the head. Its muscles twist when the head turns.
-- Plain black short-sleeved shirt with a collar. A few large soft folds at the armpits, sleeves and waist, no fine wrinkles.
+- Plain black short-sleeved shirt with a collar. The cloth is smooth clay: it sags and the sleeves stand open, but it has no wrinkles.
 - Black open-ear, bone-conduction headset: pads on the cheekbones, hooks over the ears, a band behind the neck and a boom microphone. The ears stay visible. No logo.
 - Poses are relaxed and asymmetric: leaning, resting on an elbow, head slightly tilted.
 - Weight shows. Whatever carries the body rests on something and is flattened by it, and the centre of mass stays over the supports.
