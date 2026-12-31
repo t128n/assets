@@ -135,7 +135,7 @@ pub fn Desk.place(d: Desk, mut s: bloodshot.Scene3D, room: bloodshot.Transform3D
     s.instance(d.keys, room.compose(bloodshot.Transform3D.at(v(0.0, TOP + 0.42, 9.0))), matte(v(0.10, 0.085, 0.075)))
     let screen = room.compose(bloodshot.Transform3D.at(SCREEN))
     s.instance(d.bezel, screen, matte(COAL))
-    s.instance(d.glass, screen.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -0.36))), glow(v(0.030, 0.018, 0.012)))
+    s.instance(d.glass, screen.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -0.36))), glow(v(0.018, 0.020, 0.025)))
     let tones = [v(2.6, 0.95, 0.20), v(1.9, 1.35, 0.80), v(0.95, 0.20, 0.07)]
     for i in 0..3 { s.instance(d.code[i], screen.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -0.44))), glow(tones[i])) }
     s.instance(d.stand, room.compose(bloodshot.Transform3D.at(v(SCREEN.x, -9.4, 15.6))), matte(COAL))
