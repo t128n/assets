@@ -4,7 +4,6 @@ namespace bloodshot.avatar
 
 priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 
-/// Keep in step with `VIEWS` in scripts/spin.sh.
 priv const VIEWS: u64 = 48
 priv const SIZE_PX: u32 = 768u32
 /// Height the forearms rest on, in body space.

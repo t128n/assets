@@ -7,6 +7,7 @@ mkdir -p web
 
 for name in packy shelves concise torbit; do
   magick "$name/$name.png" -resize 192x192 -quality 88 "web/$name.webp"
+  cp "$name/$name-hover.webp" web/
 done
 magick avatar/avatar.png -resize 288x288 -quality 90 web/avatar.webp
 cp avatar/avatar-spin.webp web/avatar-spin.webp

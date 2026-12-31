@@ -6,6 +6,7 @@ namespace bloodshot.notfound
 
 priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 
+priv const VIEWS: u64 = 1
 priv const WIDTH_PX: u32 = 1600u32
 priv const HEIGHT_PX: u32 = 900u32
 /// Height of the desk's underside.
@@ -92,19 +93,23 @@ priv fn limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, ra: f32, rb: f32
 priv struct Trousers { body: bloodshot.Transform3D }
 impl bloodshot.SdfField for Trousers {
     fn dist(t: Trousers, p: bloodshot.V3) -> f32 {
-        let seat = bloodshot.figure.blob(bloodshot.body.local(t.body, p).sub(v(0.0, -13.6, -0.8)), v(4.15, 3.1, 3.0), 2.3)
+        let seat = bloodshot.figure.blob(bloodshot.body.local(t.body, p).sub(v(0.0, -12.9, 0.35)), v(3.3, 2.05, 2.05), 2.2)
         let q = v(std.f32.abs(p.x), p.y, p.z)
-        let thigh = limb(q, v(2.0, 7.0, -7.4), v(2.35, 1.75, -6.2), 2.2, 1.65)
-        let shin = limb(q, v(2.35, 1.65, -6.3), v(2.35, 1.45, -12.8), 1.60, 1.10)
-        bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(seat, thigh, 1.0), shin, 0.5)
+        let thigh = limb(q, v(1.75, 5.7, -6.7), v(2.35, 1.7, -6.0), 1.80, 1.55)
+        let shin = limb(q, v(2.35, 1.6, -6.1), v(2.35, 1.4, -12.8), 1.50, 1.05)
+        bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(seat, thigh, 0.7), shin, 0.5)
     }
 }
 
-/// The shirt, ending at the belt.
+/// The shirt, tapering from the chest to the belt.
 @derive(Copy)
 priv struct Top { shirt: bloodshot.body.Shirt }
 impl bloodshot.SdfField for Top {
-    fn dist(t: Top, p: bloodshot.V3) -> f32 { bloodshot.sdf_smax_cubic(t.shirt.dist(p), -13.2 - p.y, 0.25) }
+    fn dist(t: Top, p: bloodshot.V3) -> f32 {
+        let slim = 1.0 + 0.42 * bloodshot.figure.step(-7.5, -13.5, p.y)
+        let q = v(p.x * (0.5 + 0.5 * slim), p.y, (p.z + 0.3) * slim - 0.3)
+        bloodshot.sdf_smax_cubic(t.shirt.dist(q) / slim, -13.0 - p.y, 0.30)
+    }
 }
 
 /// The beam is cut into slices along its length, each fainter than the one before.
@@ -163,7 +168,7 @@ priv fn put(mut stage: bloodshot.Stage, pass: bloodshot.studio.Pass, mesh: blood
 impl bloodshot.Painter for Search {
     fn draw(n: Search, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
         view.stack("Not found", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
-        let pass = bloodshot.studio.pass_at(sample.frame, 1)
+        let pass = bloodshot.studio.pass_at(sample.frame, VIEWS)
         let middle = v(0.0, 9.3, 0.0)
         bloodshot.studio.begin(mut stage, pass, middle, 26.6, 0.06)
         let place = place()
@@ -213,7 +218,7 @@ priv fn study() -> bloodshot.Scene<Search> needs { std.tasks.Tasks } fails { blo
     let rig = Search {
         crawl
         figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED)?
-        shirt: g.add(bloodshot.figure.mesh(Top { shirt: bloodshot.body.Shirt { pose } }, v(-9.5, -13.6, -8.5), v(9.5, 1.0, 9.0), 0.045)?)
+        shirt: g.add(bloodshot.figure.mesh(Top { shirt: bloodshot.body.Shirt { pose } }, v(-9.5, -14.7, -8.5), v(9.5, 1.0, 9.0), 0.045)?)
         collar: g.add(bloodshot.body.collar()?)
         arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-10.0, -14.0, -9.0), v(12.0, 7.0, 14.0), 0.04)?)
         trousers: g.add(bloodshot.figure.mesh(Trousers { body: crawl.body }, v(-5.2, -0.2, -14.6), v(5.2, 12.0, -3.0), 0.05)?)

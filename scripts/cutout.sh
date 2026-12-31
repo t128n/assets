@@ -16,14 +16,16 @@ bare="$(corner "$shadow" g)"
 r="$(corner "$beauty" r)" g="$(corner "$beauty" g)" b="$(corner "$beauty" b)"
 
 # hole: how much sky shows. cover: final alpha. Colour is (beauty - hole * sky) / cover.
+# Where nothing but shadow or sky shows, the colour is black: what is left there is only noise.
 # Values are linear but labelled sRGB until the end, or ImageMagick bends the grey channels again.
 magick \
   \( "$matte" -alpha off -colorspace RGB -set colorspace sRGB -channel G -separate +channel -evaluate divide "$sky" -clamp -level 0,98.5% -write mpr:hole +delete \) \
   \( "$shadow" -alpha off -colorspace RGB -set colorspace sRGB -channel G -separate +channel -evaluate divide "$bare" -clamp -negate -evaluate subtract "$TOE" -clamp -evaluate multiply "$SHADOW" -negate -write mpr:light +delete \) \
-  \( mpr:hole mpr:light -compose multiply -composite -negate -write mpr:cover +delete \) \
+  \( mpr:hole mpr:light -compose multiply -composite -negate -black-threshold 1.2% -write mpr:cover +delete \) \
   \( "$beauty" -alpha off -colorspace RGB -set colorspace sRGB \
      \( mpr:hole \( -clone 0 -evaluate multiply "$r" \) \( -clone 0 -evaluate multiply "$g" \) \( -clone 0 -evaluate multiply "$b" \) -delete 0 -combine -set colorspace sRGB \) \
      -compose MinusSrc -composite -clamp \
+     \( mpr:hole -negate -threshold 2% \) -compose multiply -composite \
      \( mpr:cover -evaluate max 0.4% \) -compose DivideSrc -composite -clamp \) \
   -set colorspace RGB -colorspace sRGB \
   mpr:cover -compose CopyAlpha -composite -depth 8 -strip "PNG32:$out"

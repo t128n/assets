@@ -57,14 +57,42 @@ pub fn floor() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.E
     bloodshot.desk.slab(v(150.0, 0.5, 150.0), 0.1, 2.5)?
 }
 
+// ── Motion ──────────────────────────────────────────────────────────────────
+
+/// Progress of `t` through the span `from..to`, clamped to 0..1.
+priv fn span(t: f32, from: f32, to: f32) -> f32 { ui.clamp01((t - from) / (to - from)) }
+
+/// Smooth rise and fall within the span.
+pub fn pulse(t: f32, from: f32, to: f32) -> f32 {
+    let s = std.f32.sin(std.f32.PI * span(t, from, to))
+    s * s
+}
+
+/// Height of a ball thrown at `from` that lands at `to`, 1 at the top.
+pub fn hop(t: f32, from: f32, to: f32) -> f32 {
+    let x = span(t, from, to)
+    4.0 * x * (1.0 - x)
+}
+
+/// Scaled about `pivot`, which stays put.
+pub fn stretched(pivot: bloodshot.V3, by: bloodshot.V3) -> bloodshot.Transform3D {
+    bloodshot.Transform3D.at(pivot).scaled(by.x, by.y, by.z).compose(bloodshot.Transform3D.at(pivot.mul(-1.0)))
+}
+
 // ── Models ──────────────────────────────────────────────────────────────────
 
 @derive(Copy)
 pub struct Part { pub mesh: bloodshot.MeshId, pub at: bloodshot.Transform3D, pub albedo: bloodshot.V3 }
 
+/// Views of a model: view 0 is the still, and all of them are one loop of its hover animation.
+pub const VIEWS: u64 = 32
+
 /// A clay object made of plain parts, standing on y = 0.
 pub struct Model {
     pub parts: Vec<Part>
+    /// Where part `i` moves at time `t` of the loop, on top of its resting place. `t` runs from
+    /// 0 to 1, and at 0 every part rests.
+    pub motion: fn(u64, f32) -> bloodshot.Transform3D
     /// Middle of the frame.
     pub middle: bloodshot.V3
     /// Scene units across the frame.
@@ -80,23 +108,28 @@ priv const MODEL_PX: u32 = 768u32
 impl bloodshot.Painter for Shoot {
     fn draw(s: Shoot, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
         view.stack("Model", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
-        let pass = pass_at(sample.frame, 1)
+        let pass = pass_at(sample.frame, VIEWS)
+        let t = (sample.frame % VIEWS).to_f32() / VIEWS.to_f32()
         let m = s.model
         begin(mut stage, pass, m.middle, m.units, 0.36)
         let turn = bloodshot.figure.turned(m.yaw, v(0.0, 0.0, 0.0))
-        for p in m.parts { stage.scene3d.instance(p.mesh, turn.compose(p.at), finish(pass, bloodshot.desk.matte(p.albedo))) }
+        let motion = m.motion
+        for i in 0..m.parts.len() {
+            let p = m.parts[i]
+            stage.scene3d.instance(p.mesh, turn.compose(motion(i, t)).compose(p.at), finish(pass, bloodshot.desk.matte(p.albedo)))
+        }
         light(mut stage, pass, s.panel, s.floor, m.middle)
     }
 }
 
-/// The three passes of `model`, one frame each.
+/// The three passes of `model`, `VIEWS` frames each.
 pub fn film(title: str, move model: Model, move g: bloodshot.Geometry3D) -> bloodshot.Scene<Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let rig = Shoot { model: move model, panel: g.add(bloodshot.Mesh3D.panel()), floor: g.add(floor()?) }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Passes")
-    seq.seek(bloodshot.ms(50))
+    seq.seek(bloodshot.ms(1600))
     bloodshot.Scene<Shoot> {
-        title: title.clone(), duration_ns: bloodshot.ms(50), rig: move rig, geometry: move g, audio: []
+        title: title.clone(), duration_ns: bloodshot.ms(1600), rig: move rig, geometry: move g, audio: []
         spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(MODEL_PX), bloodshot.EvenPx(MODEL_PX))
         tl: seq.compile_timeline()?
     }

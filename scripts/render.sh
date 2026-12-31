@@ -54,8 +54,7 @@ lockf -k .setup.lock ./scripts/bloodshot setup
 export BLOODSHOT_DENOISE="${BLOODSHOT_DENOISE:-oidn}"
 if grep -q 'bloodshot\.studio\.\(pass_at\|film\)' "$source"; then
   # A cutout: join its beauty, matte and shadow passes.
-  views="$(sed -n 's/^priv const VIEWS: u64 = \([0-9]*\)$/\1/p' "$source")"
-  views="${views:-1}"
+  views="$("$root/scripts/views.sh" "$name")"
   passes="$(mktemp -d)"
   trap 'rm -rf "$passes"' EXIT
   "./target/$name" --stills "$passes/shots" --at "f$frame,f$((frame + views)),f$((frame + 2 * views))"

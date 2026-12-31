@@ -42,6 +42,13 @@ impl bloodshot.SdfField for Form {
     }
 }
 
+/// The parcel crouches, jumps and lands with a squash.
+priv fn motion(_part: u64, t: f32) -> bloodshot.Transform3D {
+    let squash = 0.10 * bloodshot.studio.pulse(t, 0.0, 0.32) - 0.07 * bloodshot.studio.pulse(t, 0.20, 0.48) + 0.10 * bloodshot.studio.pulse(t, 0.56, 0.84)
+    let up = v(0.0, 1.5 * bloodshot.studio.hop(t, 0.22, 0.62), 0.0)
+    bloodshot.Transform3D.at(up).compose(bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.5 * squash, 1.0 - squash, 1.0 + 0.5 * squash)))
+}
+
 priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let box = g.add(bloodshot.desk.slab(v(3.7, 2.8, 3.1), 0.35, 0.05)?)
@@ -59,7 +66,7 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     parts.push(bloodshot.studio.Part { mesh: cable, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.COAL })
     parts.push(bloodshot.studio.Part { mesh: plug, at, albedo: bloodshot.desk.COAL })
     parts.push(bloodshot.studio.Part { mesh: prongs, at, albedo: bloodshot.desk.CREAM })
-    bloodshot.studio.film("Packy", bloodshot.studio.Model { parts: move parts, middle: v(0.4, 2.3, 0.0), units: 13.0, yaw: -0.5 }, move g)?
+    bloodshot.studio.film("Packy", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.4, 2.3, 0.0), units: 13.0, yaw: -0.5 }, move g)?
 }
 
 pub fn main() -> u8 {

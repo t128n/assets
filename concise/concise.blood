@@ -38,6 +38,18 @@ impl bloodshot.SdfField for Form {
     }
 }
 
+/// The screw turns in, the bubble gets shorter and taller, and both spring back.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    let press = bloodshot.figure.step(0.0, 0.42, t) - bloodshot.figure.step(0.60, 0.95, t)
+    if part == 2 { return bloodshot.Transform3D {} }
+    if part == 3 {
+        let axis = v(0.0, 4.8, 0.0)
+        return bloodshot.Transform3D.at(axis.sub(v(0.75 * press, 0.0, 0.0))).pitch(std.f32.PI * press).compose(bloodshot.Transform3D.at(axis.mul(-1.0)))
+    }
+    // The left side leans on the fixed jaw and the tail stays where it is.
+    bloodshot.studio.stretched(v(-3.7, 1.25, 0.0), v(1.0 - 0.15 * press, 1.0 + 0.13 * press, 1.0 + 0.10 * press))
+}
+
 priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let bubble = g.add(bloodshot.figure.mesh(Form.Bubble, v(-3.0, -4.0, -1.8), v(3.0, 3.2, 1.8), 0.035)?)
@@ -50,7 +62,7 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     parts.push(bloodshot.studio.Part { mesh: text, at: at.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 1.25))), albedo: bloodshot.desk.CREAM })
     parts.push(bloodshot.studio.Part { mesh: frame, at, albedo: bloodshot.desk.COAL })
     parts.push(bloodshot.studio.Part { mesh: screw, at, albedo: bloodshot.desk.RUST })
-    bloodshot.studio.film("Concise", bloodshot.studio.Model { parts: move parts, middle: v(0.1, 3.7, 0.0), units: 13.0, yaw: -0.35 }, move g)?
+    bloodshot.studio.film("Concise", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.1, 3.7, 0.0), units: 13.0, yaw: -0.35 }, move g)?
 }
 
 pub fn main() -> u8 {
