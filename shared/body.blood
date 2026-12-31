@@ -10,6 +10,27 @@ pub fn limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, ra: f32, rb: f32)
     p.sub(a.lerp(b, t)).length() - bloodshot.figure.mix(ra, rb, t)
 }
 
+/// Tapered tube along the curve that leaves `a` toward `b` and arrives at `c` from `b`.
+priv fn arc(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, c: bloodshot.V3, ra: f32, rc: f32) -> f32 {
+    // Nearest of nine points on the curve, then three Newton steps to the exact one.
+    let ab = b.sub(a)
+    let turn = c.sub(b).sub(ab)
+    let t: f32 = 0.0
+    let best: f32 = 1.0e9
+    for i in 0..9 {
+        let k = i.to_f32() / 8.0
+        let d = a.add(ab.mul(2.0 * k)).add(turn.mul(k * k)).sub(p)
+        if d.dot(d) < best { best = d.dot(d); t = k }
+    }
+    for _ in 0..3 {
+        let d = a.add(ab.mul(2.0 * t)).add(turn.mul(t * t)).sub(p)
+        let along = ab.add(turn.mul(t)).mul(2.0)
+        let slope = along.dot(along) + 2.0 * d.dot(turn)
+        if slope > 0.0 { t = ui.clamp01(t - d.dot(along) / slope) }
+    }
+    a.add(ab.mul(2.0 * t)).add(turn.mul(t * t)).sub(p).length() - bloodshot.figure.mix(ra, rc, t)
+}
+
 // ── Pose ────────────────────────────────────────────────────────────────────
 
 /// One arm in desk space. In hand space +Z runs along the fingers, +Y is the back of the
@@ -29,7 +50,7 @@ pub struct Pose { pub chest: bloodshot.Transform3D, pub head: bloodshot.Transfor
 pub const HIPS: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -13.0, z: -1.2 }
 
 /// Where the arm hangs from the chest, mirrored by the sign of `side`.
-pub fn shoulder(side: f32) -> bloodshot.V3 { v(4.35 * side, -4.35, -0.1) }
+pub fn shoulder(side: f32) -> bloodshot.V3 { v(4.05 * side, -5.0, -0.1) }
 
 /// The same on the header's own body, whose shoulders sit lower.
 pub fn low_shoulder(side: f32) -> bloodshot.V3 { v(4.25 * side, -5.3, 0.4) }
@@ -57,7 +78,11 @@ pub fn bent(tilt: f32, lean: f32) -> bloodshot.Transform3D {
 pub const UPPER_ARM: f32 = 6.30
 pub const FOREARM: f32 = 4.90
 /// The wrist in hand space.
-priv const WRIST: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: -0.95 }
+priv const WRIST: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: -0.80 }
+/// Size of the hand.
+priv const HAND: f32 = 0.86
+/// How far from the elbow the arm starts to curve.
+priv const CURVE: f32 = 2.5
 
 /// Middle joint of a limb with bones `upper` and `lower` from `root` to `tip`, bent toward `toward`.
 /// Fails when the bones can't span the distance, because a bone never stretches.
@@ -112,8 +137,8 @@ priv fn finger(p: bloodshot.V3, root: bloodshot.V3, bend: bloodshot.V3, long: f3
     let a = root.add(v(0.0, -std.f32.sin(bend.x), std.f32.cos(bend.x)).mul(0.78 * long))
     let b = a.add(v(0.0, -std.f32.sin(bend.y), std.f32.cos(bend.y)).mul(0.56 * long))
     let c = b.add(v(0.0, -std.f32.sin(bend.z), std.f32.cos(bend.z)).mul(0.40 * long))
-    let near = bloodshot.sdf_smin_cubic(limb(p, root, a, 0.235, 0.215), limb(p, a, b, 0.215, 0.20), 0.05)
-    bloodshot.sdf_smin_cubic(near, limb(p, b, c, 0.20, 0.175), 0.05)
+    let near = bloodshot.sdf_smin_cubic(limb(p, root, a, 0.265, 0.25), limb(p, a, b, 0.25, 0.24), 0.05)
+    bloodshot.sdf_smin_cubic(near, limb(p, b, c, 0.24, 0.22), 0.05)
 }
 
 /// A flat palm that narrows to the wrist, four fingers of uneven length and an angled thumb.
@@ -124,7 +149,7 @@ priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
     for i in 0..4 {
         // Index finger first.
         let k = i.to_f32()
-        let long = [0.94f32, 1.04f32, 0.97f32, 0.76f32][i]
+        let long = [0.84f32, 0.92f32, 0.86f32, 0.70f32][i]
         let root = v(0.66 - 0.44 * k, 0.05, 0.80 - 0.06 * std.f32.abs(k - 1.0))
         let bend = v(0.02, 0.24, 0.42).lerp(v(1.05, 2.55, 3.75), curl).add(v(0.05, 0.06, 0.06).mul(k))
         out = bloodshot.sdf_smin_cubic(out, finger(q, root, bend, long), 0.09)
@@ -136,13 +161,16 @@ priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
     bloodshot.sdf_smin_cubic(out, digit, 0.24)
 }
 
-/// Bare arm in one smooth taper, from inside the sleeve to the fingertips.
+/// Bare arm as one soft tube from inside the sleeve to the fingertips. It bends in an arc, never in a corner.
 priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
+    // The taper is even along the whole arm, so the three parts join without a crease.
     let wrist = a.hand.point(WRIST)
-    let upper = limb(p, a.shoulder.lerp(a.elbow, 0.35), a.elbow, 1.28, 0.95)
-    let belly = a.elbow.lerp(wrist, 0.32)
-    let fore = bloodshot.sdf_smin_cubic(limb(p, a.elbow, belly, 0.93, 0.99), limb(p, belly, wrist, 0.99, 0.62), 0.15)
-    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(upper, fore, 0.3), hand(local(a.hand, p), a.thumb, a.curl), 0.40)
+    let from = a.elbow.add(a.shoulder.sub(a.elbow).unit().mul(CURVE))
+    let to = a.elbow.add(wrist.sub(a.elbow).unit().mul(CURVE))
+    let upper = limb(p, a.shoulder.lerp(from, 0.45), from, 1.34, 1.18)
+    let fore = limb(p, to, wrist, 0.85, 0.66)
+    let tube = std.f32.min(std.f32.min(upper, fore), arc(p, from, a.elbow, to, 1.18, 0.85))
+    bloodshot.sdf_smin_cubic(tube, HAND * hand(local(a.hand, p).mul(1.0 / HAND), a.thumb, a.curl), 0.60)
 }
 
 @derive(Copy)
@@ -174,15 +202,19 @@ impl bloodshot.SdfField for Shirt {
         let q = local(f.pose.chest, p)
         let m = v(std.f32.abs(q.x), q.y, q.z)
         let ribs = bloodshot.figure.blob(q.sub(v(0.0, -6.7, 0.25)), v(4.45, 4.0, 3.05), 2.4)
-        let slope = limb(m, v(0.0, -3.35, 0.0), v(3.7, -4.40, -0.10), 2.35, 1.50)
+        let slope = limb(m, v(0.0, -3.35, 0.0), v(3.35, -4.90, -0.10), 2.35, 1.75)
         let waist = bloodshot.figure.blob(p.sub(v(HIPS.x, -12.6, HIPS.z + 0.45)), v(4.55, 5.4, 3.45), 2.4)
         let trunk = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(ribs, slope, 0.9), waist, 1.8)
         let out = bloodshot.sdf_smax_cubic(trunk, neckline(q), 0.15)
         for a in f.pose.arms {
             let axis = a.elbow.sub(a.shoulder).unit()
-            let hem = a.shoulder.lerp(a.elbow, 0.66)
-            let sleeve = bloodshot.sdf_smax_cubic(limb(p, a.shoulder, a.elbow, 1.70, 1.46), p.sub(hem).dot(axis), 0.16)
-            out = bloodshot.sdf_smin_cubic(out, sleeve, 0.8)
+            let hem = a.shoulder.lerp(a.elbow, 0.60)
+            let along = p.sub(hem).dot(axis)
+            let sleeve = bloodshot.sdf_smax_cubic(limb(p, a.shoulder, a.elbow, 1.78, 1.56), along, 0.16)
+            out = bloodshot.sdf_smin_cubic(out, sleeve, 1.5)
+            // The hem is rolled up into a ring.
+            let ring = p.sub(hem).sub(axis.mul(along)).length() - 1.52
+            out = bloodshot.sdf_smin_cubic(out, std.f32.sqrt(ring * ring + along * along) - 0.20, 0.10)
         }
         out
     }
@@ -194,7 +226,7 @@ priv struct Collar {}
 impl bloodshot.SdfField for Collar {
     fn dist(_c: Collar, q: bloodshot.V3) -> f32 {
         let r = std.f32.sqrt(q.x * q.x + q.z * q.z) - 1.94
-        bloodshot.sdf_round_box(v(r, neckline(q) + 0.08, 0.0), v(0.20, 0.40, 1.0), 0.17) * 0.8
+        bloodshot.sdf_round_box(v(r, neckline(q) + 0.10, 0.0), v(0.30, 0.38, 1.0), 0.29) * 0.8
     }
 }
 

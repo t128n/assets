@@ -23,13 +23,13 @@ priv fn leaning() -> bloodshot.body.Pose fails { bloodshot.Error } {
     let chest = bloodshot.body.bent(-0.05, 0.20)
     // The left hand holds the mug, thumb up.
     let left = bloodshot.body.Arm.reach(
-        chest, bloodshot.body.shoulder(1.0), v(6.2, -9.7, 3.9)
-        bloodshot.body.hand_at(v(4.65, -6.55, 8.4), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), 0.42
+        chest, bloodshot.body.shoulder(1.0), v(6.4, -12.0, 3.6)
+        bloodshot.body.hand_at(v(4.4, -6.9, 8.1), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), 0.42
     )?
     // The right forearm lies across the front.
     let right = bloodshot.body.Arm.reach(
-        chest, bloodshot.body.shoulder(-1.0), v(-5.4, -9.6, 3.5)
-        bloodshot.body.hand_at(v(-0.2, -10.1, 6.05), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0)), 0.12
+        chest, bloodshot.body.shoulder(-1.0), v(-6.0, -10.4, 3.5)
+        bloodshot.body.hand_at(v(-0.6, -10.1, 6.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0)), 0.12
     )?
     bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.12, -0.12, 0.0), arms: [left, right] }
 }
