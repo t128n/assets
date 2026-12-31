@@ -23,8 +23,10 @@ What the engine does that its signatures don't show. The pinned version is in [s
 
 - The joints live in `shared/body.blood`. `bent` leans the chest at the hips, `nod` turns the head at the base of the neck, and `Arm.reach` places the elbow from the hand and a hint of where it points.
 - `UPPER_ARM` and `FOREARM` are the same in every pose. If a hand is out of reach, the build stops. Move the hand or the chest, not the bones.
-- An arm rests on a surface when its elbow is about 0.95 above it. `--lint` does not see a floating or sunken elbow, so look at the draft.
+- The arm is one soft tube that cuts the corner at the elbow, so an arm that rests on a surface needs its elbow joint only about 0.4 above it. `--lint` does not see a floating or sunken arm, so look at the draft.
 - `Arm.at` takes an elbow as it is. The card, the header and the 404 page still use it, and their bone lengths differ. Use `Arm.reach` in new scenes.
+- The header draws its own simpler body in `header/header.blood`, so a change to the shirt, arms or hands in `shared/body.blood` does not reach it.
+- After a change to `joint`, run its tests inside `.bloodshot/`: `./scripts/bloodshot test src/examples/studies/body.blood`. `check.sh` does not run them.
 
 ## Blood
 
