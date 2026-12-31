@@ -1,0 +1,43 @@
+/// Favicon. The character's head from the front, filling the frame so it still reads at 16 px.
+namespace bloodshot.favicon
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+priv const SIZE_PX: u32 = 512u32
+/// Far above the studio floor, so no shadow reaches the frame.
+priv const HEAD: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 60.0, z: 0.0 }
+
+@derive(Copy)
+priv struct Icon { figure: bloodshot.figure.Figure, panel: bloodshot.MeshId, floor: bloodshot.MeshId }
+
+impl bloodshot.Painter for Icon {
+    fn draw(i: Icon, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("Favicon", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
+        let pass = bloodshot.studio.pass_at(sample.frame, 1)
+        let middle = HEAD.add(v(0.0, 0.42, 0.0))
+        // The neck runs off the bottom of the frame.
+        bloodshot.studio.begin(mut stage, pass, middle, 7.0, 0.0)
+        i.figure.place(mut stage.scene3d, bloodshot.figure.turned(0.0, HEAD), pass)
+        bloodshot.studio.light(mut stage, pass, i.panel, i.floor, middle)
+    }
+}
+
+priv fn study() -> bloodshot.Scene<Icon> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let rig = Icon { figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.STOCKY)?, panel: g.add(bloodshot.Mesh3D.panel()), floor: g.add(bloodshot.studio.floor()?) }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Passes")
+    seq.seek(bloodshot.ms(50))
+    bloodshot.Scene<Icon> {
+        title: "Favicon", duration_ns: bloodshot.ms(50), rig, geometry: move g, audio: []
+        spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(SIZE_PX), bloodshot.EvenPx(SIZE_PX))
+        tl: seq.compile_timeline()?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

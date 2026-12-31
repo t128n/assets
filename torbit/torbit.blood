@@ -1,0 +1,51 @@
+/// Torbit. A ringed planet with a window pane in orbit: Orbit for Windows.
+namespace bloodshot.torbit
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+@derive(Copy)
+priv enum Form { Ring, Sash }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        match f {
+            // A flat band round +Y.
+            .Ring => {
+                let r = std.f32.sqrt(p.x * p.x + p.z * p.z)
+                bloodshot.sdf_round_box(v(r - 4.75, p.y, 0.0), v(0.46, 0.17, 1.0), 0.16)
+            }
+            // A square frame with a cross bar, facing +Z.
+            .Sash => {
+                let q = v(std.f32.abs(p.x), std.f32.abs(p.y), p.z)
+                let slab = bloodshot.sdf_round_box(q, v(1.55, 1.55, 0.30), 0.26)
+                let pane = bloodshot.sdf_round_box(q.sub(v(0.68, 0.68, 0.0)), v(0.50, 0.50, 1.0), 0.12)
+                bloodshot.sdf_smax_cubic(slab, -pane, 0.08)
+            }
+        }
+    }
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let planet = g.add(bloodshot.Mesh3D.sphere(3.15, 6))
+    let ring = g.add(bloodshot.figure.mesh(Form.Ring, v(-5.4, -0.3, -5.4), v(5.4, 0.3, 5.4), 0.04)?)
+    let sash = g.add(bloodshot.figure.mesh(Form.Sash, v(-1.7, -1.7, -0.4), v(1.7, 1.7, 0.4), 0.025)?)
+    let glass = g.add(bloodshot.desk.slab(v(1.35, 1.35, 0.08), 0.06, 0.03)?)
+    let middle = v(0.0, 4.6, 0.0)
+    let orbit = bloodshot.Transform3D.at(middle).compose(bloodshot.body.tilted(0.32)).pitch(0.10)
+    // The pane passes in front of the ring at the right and faces the camera.
+    let pane = bloodshot.Transform3D.at(orbit.point(v(3.9, 0.3, 5.1))).compose(bloodshot.body.tilted(-0.12))
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: planet, at: bloodshot.Transform3D.at(middle), albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: ring, at: orbit, albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: sash, at: pane, albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: glass, at: pane, albedo: bloodshot.desk.CREAM })
+    bloodshot.studio.film("Torbit", bloodshot.studio.Model { parts: move parts, middle: v(0.0, 4.1, 0.0), units: 12.6, yaw: 0.0 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

@@ -1,0 +1,135 @@
+/// Card. The link preview: the character at the desk typing on a laptop, looking up at the viewer.
+/// Name and address stand in the dark on the left. 1200x630, the size link previews expect.
+///
+/// The camera faces the character, so desk space is world space with SEAT as its origin.
+namespace bloodshot.card
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+priv const WIDTH_PX: u32 = 1200u32
+priv const HEIGHT_PX: u32 = 630u32
+priv const SEAT: bloodshot.V3 = bloodshot.V3 { x: 7.0, y: 0.0, z: 0.0 }
+/// Turned a little toward the name.
+priv const YAW: f32 = -0.52
+
+/// Hinge of the laptop, in front of the character.
+priv const HINGE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -10.3, z: 11.4 }
+
+/// Both hands on the laptop, the head turned from the screen to the viewer.
+priv fn typing() -> bloodshot.body.Pose {
+    let hips = bloodshot.Transform3D.at(bloodshot.body.HIPS)
+    let chest = hips.compose(bloodshot.body.tilted(0.03)).pitch(0.20).compose(bloodshot.Transform3D.at(v(0.0, -bloodshot.body.HIPS.y, 0.0)))
+    let left = bloodshot.body.Arm {
+        shoulder: chest.point(bloodshot.body.shoulder(1.0)), elbow: v(6.2, -9.5, 3.6)
+        hand: bloodshot.body.hand_at(v(2.0, -9.6, 7.8), v(-0.30, -0.06, 1.0), v(0.0, 1.0, 0.1)), thumb: -1.0, curl: 0.12
+    }
+    let right = bloodshot.body.Arm {
+        shoulder: chest.point(bloodshot.body.shoulder(-1.0)), elbow: v(-6.2, -9.5, 3.6)
+        hand: bloodshot.body.hand_at(v(-2.0, -9.6, 7.6), v(0.30, -0.06, 1.0), v(0.0, 1.0, 0.1)), thumb: 1.0, curl: 0.18
+    }
+    bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.07, -0.08, 0.26), arms: [left, right] }
+}
+
+@derive(Copy)
+priv struct Evening {
+    pose: bloodshot.body.Pose
+    figure: bloodshot.figure.Figure
+    shirt: bloodshot.MeshId
+    collar: bloodshot.MeshId
+    arms: bloodshot.MeshId
+    headset: bloodshot.MeshId
+    top: bloodshot.MeshId
+    base: bloodshot.MeshId
+    lid: bloodshot.MeshId
+    mug: bloodshot.MeshId
+    lamp: bloodshot.MeshId
+    bulb: bloodshot.MeshId
+    panel: bloodshot.MeshId
+}
+
+impl bloodshot.Painter for Evening {
+    fn draw(n: Evening, _sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.col("Card", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill, gap: 0.0 }) { mut v =>
+            v.spacer("above", ui.Sizing.Fill, ui.Sizing.Fill)
+            v.row("line", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Hug, gap: 0.0 }) { mut v =>
+                v.spacer("margin", ui.Sizing.Fixed { pt: 40.0 }, ui.Sizing.Fixed { pt: 1.0 })
+                v.col("words", ui.Box { w: ui.Sizing.Hug, h: ui.Sizing.Hug, gap: 5.0 }) { mut v =>
+                    let name = v.style(ui.Style { font: ui.Font.sized(33.0, ui.FACE_SEMIBOLD), color: .Some(ui.Color.srgb(244u8, 232u8, 216u8, 1.0)) })
+                    v.text("name", "Torben Haack", name)
+                    let site = v.style(ui.Style { font: ui.Font.sized(17.0, ui.FACE_REGULAR), color: .Some(ui.Color.srgb(226u8, 148u8, 92u8, 1.0)) })
+                    v.text("site", "t128n.dev", site)
+                }
+            }
+            v.spacer("below", ui.Sizing.Fill, ui.Sizing.Fill)
+        }
+        let eye = v(0.0, 1.5, 62.0)
+        let target = v(0.0, -2.9, 0.0)
+        stage.scene3d.begin(
+            bloodshot.Camera3D { eye, target, focus_distance: eye.sub(target).length(), fov_y_deg: 17.0 }
+            bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(13u64), environment: v(0.0080, 0.0076, 0.0076)
+                air: bloodshot.Air3D { sigma_s: 0.0045, g: 0.25, distance: 120.0, steps: 48u32 } }
+        )
+        let room = bloodshot.figure.turned(YAW, SEAT)
+        let head = room.compose(n.pose.head)
+        n.figure.place(mut stage.scene3d, head, .Beauty)
+        stage.scene3d.instance(n.headset, head, bloodshot.body.headset_material())
+        stage.scene3d.instance(n.shirt, room, bloodshot.body.shirt_material())
+        stage.scene3d.instance(n.collar, room.compose(n.pose.chest), bloodshot.body.shirt_material())
+        stage.scene3d.instance(n.arms, room, bloodshot.figure.skin_material())
+        let desk = bloodshot.Transform3D.at(v(0.0, bloodshot.desk.TOP, 0.0))
+        stage.scene3d.instance(n.top, desk.compose(bloodshot.Transform3D.at(v(9.0, -0.4, 6.0))), bloodshot.desk.matte(v(0.060, 0.026, 0.012)))
+        stage.scene3d.instance(n.mug, desk.compose(bloodshot.figure.turned(2.8, v(-4.6, 0.0, 6.5))), bloodshot.desk.matte(bloodshot.desk.RUST))
+        stage.scene3d.instance(n.base, room.compose(bloodshot.Transform3D.at(HINGE.add(v(0.0, -0.12, -2.7)))), bloodshot.desk.matte(bloodshot.desk.CREAM))
+        let lid = room.compose(bloodshot.Transform3D.at(HINGE)).pitch(0.30)
+        stage.scene3d.instance(n.lid, lid.compose(bloodshot.Transform3D.at(v(0.0, 2.55, 0.0))), bloodshot.desk.matte(bloodshot.desk.CREAM))
+        let lamp = desk.compose(bloodshot.figure.turned(2.9, v(15.0, 0.0, -2.5)))
+        stage.scene3d.instance(n.lamp, lamp, bloodshot.desk.matte(bloodshot.desk.ORANGE))
+        let bulb = lamp.point(v(2.2, 9.65, 0.0))
+        stage.scene3d.instance(n.bulb, bloodshot.Transform3D.at(bulb), bloodshot.desk.glow(v(7.0, 3.4, 1.2)))
+
+        // A soft key, the glow of the laptop from below and two rims that cut the figure out of the dark.
+        let face = SEAT.add(v(0.0, 0.5, 0.0))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(-6.0, 3.0, 26.0), face, 9.0, v(2.6, 1.75, 1.15))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, lid.point(v(0.0, 3.2, -0.6)), face, 3.0, v(1.1, 0.72, 0.42))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(-16.0, 7.0, -14.0), face, 7.0, v(12.0, 4.8, 1.3))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(27.0, 9.0, -12.0), face, 7.0, v(9.0, 3.6, 0.95))
+        let cone = bloodshot.Spot3D { center: bulb.sub(v(0.0, 0.7, 0.0)), aim: bulb.sub(v(0.8, 9.0, 0.0)), width: 0.8, height: 0.8, inner_deg: 18.0, outer_deg: 42.0 }
+        stage.scene3d.spot(n.panel, cone.irradiance_at_aim(v(20.0, 8.0, 2.25)))
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade { bloom_threshold: 1.1, bloom_intensity: 0.05, bloom_radius_px: 26.0, star_intensity: 0.0 })
+    }
+}
+
+priv fn study() -> bloodshot.Scene<Evening> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let pose = typing()
+    let rig = Evening {
+        pose
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED)?
+        shirt: g.add(bloodshot.figure.mesh(bloodshot.body.Shirt { pose }, v(-8.6, -18.0, -5.4), v(8.6, -1.0, 7.4), 0.04)?)
+        collar: g.add(bloodshot.body.collar()?)
+        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, 0.4, 11.2), 0.03)?)
+        headset: g.add(bloodshot.body.headset()?)
+        top: g.add(bloodshot.desk.slab(v(20.0, 0.4, 10.5), 0.3, 0.08)?)
+        base: g.add(bloodshot.desk.slab(v(3.9, 0.17, 2.7), 0.15, 0.03)?)
+        lid: g.add(bloodshot.desk.slab(v(3.9, 2.55, 0.14), 0.13, 0.03)?)
+        mug: g.add(bloodshot.desk.mug()?)
+        lamp: g.add(bloodshot.desk.lamp()?)
+        bulb: g.add(bloodshot.Mesh3D.sphere(0.62, 4))
+        panel: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Evening")
+    seq.seek(bloodshot.ms(1000))
+    bloodshot.Scene<Evening> {
+        title: "Card", duration_ns: bloodshot.ms(1000), rig, geometry: move g, audio: []
+        spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(WIDTH_PX), bloodshot.EvenPx(HEIGHT_PX))
+        tl: seq.compile_timeline()?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

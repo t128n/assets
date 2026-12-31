@@ -1,0 +1,196 @@
+/// Body. The character below the head: posed arms, a shirt that follows them and the headset.
+namespace bloodshot.body
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Tapered capsule from `a` to `b`.
+pub fn limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, ra: f32, rb: f32) -> f32 {
+    let ab = b.sub(a)
+    let t = ui.clamp01(p.sub(a).dot(ab) / ab.dot(ab))
+    p.sub(a.lerp(b, t)).length() - bloodshot.figure.mix(ra, rb, t)
+}
+
+// ── Pose ────────────────────────────────────────────────────────────────────
+
+/// One arm in desk space. In hand space +Z runs along the fingers, +Y is the back of the
+/// hand and `thumb` is the side of the thumb. `curl` goes from typing (0) to a fist (1).
+@derive(Copy)
+pub struct Arm { pub shoulder: bloodshot.V3, pub elbow: bloodshot.V3, pub hand: bloodshot.Transform3D, pub thumb: f32, pub curl: f32 }
+
+/// The seated character: the chest leans in over the hips and the head follows the screen.
+@derive(Copy)
+pub struct Pose { pub chest: bloodshot.Transform3D, pub head: bloodshot.Transform3D, pub arms: [Arm; 2] }
+
+/// Hips in desk space, and the same point in body space.
+pub const HIPS: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -13.0, z: -1.2 }
+
+/// Tilted by `a` radians toward -X.
+pub fn tilted(a: f32) -> bloodshot.Transform3D {
+    let c = std.f32.cos(a)
+    let s = std.f32.sin(a)
+    bloodshot.Transform3D { x: v(c, s, 0.0), y: v(-s, c, 0.0), z: v(0.0, 0.0, 1.0), origin: v(0.0, 0.0, 0.0) }
+}
+
+/// Hand space at `origin`, from the directions of the fingers and the back of the hand.
+pub fn hand_at(origin: bloodshot.V3, along: bloodshot.V3, back: bloodshot.V3) -> bloodshot.Transform3D {
+    let z = along.unit()
+    let y = back.sub(z.mul(back.dot(z))).unit()
+    bloodshot.Transform3D { x: y.cross(z), y, z, origin }
+}
+
+/// `p` in the space of a rigid transform.
+pub fn local(t: bloodshot.Transform3D, p: bloodshot.V3) -> bloodshot.V3 {
+    let d = p.sub(t.origin)
+    v(d.dot(t.x), d.dot(t.y), d.dot(t.z))
+}
+
+/// `a` seen from the rigid space `t`.
+pub fn Arm.within(a: Arm, t: bloodshot.Transform3D) -> Arm {
+    let turn = bloodshot.Transform3D { x: t.x, y: t.y, z: t.z, origin: v(0.0, 0.0, 0.0) }
+    let hand = bloodshot.Transform3D { x: local(turn, a.hand.x), y: local(turn, a.hand.y), z: local(turn, a.hand.z), origin: local(t, a.hand.origin) }
+    Arm { shoulder: local(t, a.shoulder), elbow: local(t, a.elbow), hand, thumb: a.thumb, curl: a.curl }
+}
+
+// ── Fields ──────────────────────────────────────────────────────────────────
+
+/// Three-jointed finger from `root`, bending toward the palm by the given angles.
+priv fn finger(p: bloodshot.V3, root: bloodshot.V3, bend: bloodshot.V3, long: f32) -> f32 {
+    let a = root.add(v(0.0, -std.f32.sin(bend.x), std.f32.cos(bend.x)).mul(0.78 * long))
+    let b = a.add(v(0.0, -std.f32.sin(bend.y), std.f32.cos(bend.y)).mul(0.56 * long))
+    let c = b.add(v(0.0, -std.f32.sin(bend.z), std.f32.cos(bend.z)).mul(0.40 * long))
+    let near = bloodshot.sdf_smin_cubic(limb(p, root, a, 0.235, 0.215), limb(p, a, b, 0.215, 0.20), 0.05)
+    bloodshot.sdf_smin_cubic(near, limb(p, b, c, 0.20, 0.175), 0.05)
+}
+
+/// A flat palm that narrows to the wrist, four fingers of uneven length and an angled thumb.
+priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
+    let q = v(p.x * thumb, p.y, p.z)
+    let wide = 0.80 + 0.13 * bloodshot.figure.step(-0.9, 0.6, q.z)
+    let out = bloodshot.figure.blob(v(q.x / wide, q.y, q.z + 0.05), v(1.0, 0.36, 1.05), 2.7) * 0.85
+    for i in 0..4 {
+        // Index finger first.
+        let k = i.to_f32()
+        let long = [0.94f32, 1.04f32, 0.97f32, 0.76f32][i]
+        let root = v(0.66 - 0.44 * k, 0.05, 0.80 - 0.06 * std.f32.abs(k - 1.0))
+        let bend = v(0.02, 0.24, 0.42).lerp(v(1.05, 2.55, 3.75), curl).add(v(0.05, 0.06, 0.06).mul(k))
+        out = bloodshot.sdf_smin_cubic(out, finger(q, root, bend, long), 0.09)
+    }
+    let base = v(0.48, -0.10, -0.55)
+    let joint = v(1.12, -0.24, 0.16).lerp(v(1.02, -0.46, 0.30), curl)
+    let tip = v(1.36, -0.34, 0.86).lerp(v(0.50, -0.92, 0.86), curl)
+    let digit = bloodshot.sdf_smin_cubic(limb(q, base, joint, 0.36, 0.26), limb(q, joint, tip, 0.26, 0.20), 0.08)
+    bloodshot.sdf_smin_cubic(out, digit, 0.24)
+}
+
+/// Bare arm in one smooth taper, from inside the sleeve to the fingertips.
+priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
+    let wrist = a.hand.point(v(0.0, 0.0, -0.95))
+    let upper = limb(p, a.shoulder.lerp(a.elbow, 0.35), a.elbow, 1.28, 0.95)
+    let belly = a.elbow.lerp(wrist, 0.32)
+    let fore = bloodshot.sdf_smin_cubic(limb(p, a.elbow, belly, 0.93, 0.99), limb(p, belly, wrist, 0.99, 0.62), 0.15)
+    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(upper, fore, 0.3), hand(local(a.hand, p), a.thumb, a.curl), 0.40)
+}
+
+@derive(Copy)
+pub struct Arms { pub pose: Pose }
+impl bloodshot.SdfField for Arms {
+    fn dist(f: Arms, p: bloodshot.V3) -> f32 { std.f32.min(arm(f.pose.arms[0], p), arm(f.pose.arms[1], p)) }
+}
+
+/// Where the arm hangs from the chest, mirrored by the sign of `side`.
+pub fn shoulder(side: f32) -> bloodshot.V3 { v(4.35 * side, -4.35, -0.1) }
+
+/// Head centre above body space. The neck is short, so the head sits close to the shoulders.
+pub const HEAD_Y: f32 = 1.30
+
+/// Head space on `chest`, bent at the base of the neck so the neck stays inside the collar.
+pub fn nod(chest: bloodshot.Transform3D, tilt: f32, pitch: f32, yaw: f32) -> bloodshot.Transform3D {
+    let base = v(0.0, -2.7, 0.0)
+    chest.compose(bloodshot.Transform3D.at(base)).compose(tilted(tilt)).pitch(pitch)
+        .compose(bloodshot.figure.turned(yaw, v(0.0, HEAD_Y - base.y, 0.0)))
+}
+
+/// Height above the neckline, a plane that dips toward the chest.
+priv fn neckline(q: bloodshot.V3) -> f32 { q.y + 2.20 + 0.34 * std.f32.max(-2.4, std.f32.min(q.z, 2.4)) }
+
+/// T-shirt on a broad build: full chest and middle, a slope from the neck to round shoulders,
+/// and fitted sleeves.
+@derive(Copy)
+pub struct Shirt { pub pose: Pose }
+impl bloodshot.SdfField for Shirt {
+    fn dist(f: Shirt, p: bloodshot.V3) -> f32 {
+        // The chest moves with the neck; the waist stays on the hips.
+        let q = local(f.pose.chest, p)
+        let m = v(std.f32.abs(q.x), q.y, q.z)
+        let ribs = bloodshot.figure.blob(q.sub(v(0.0, -6.7, 0.25)), v(4.45, 4.0, 3.05), 2.4)
+        let slope = limb(m, v(0.0, -3.35, 0.0), v(3.7, -4.40, -0.10), 2.35, 1.50)
+        let waist = bloodshot.figure.blob(p.sub(v(HIPS.x, -12.6, HIPS.z + 0.45)), v(4.55, 5.4, 3.45), 2.4)
+        let trunk = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(ribs, slope, 0.9), waist, 1.8)
+        let out = bloodshot.sdf_smax_cubic(trunk, neckline(q), 0.15)
+        for a in f.pose.arms {
+            let axis = a.elbow.sub(a.shoulder).unit()
+            let hem = a.shoulder.lerp(a.elbow, 0.66)
+            let sleeve = bloodshot.sdf_smax_cubic(limb(p, a.shoulder, a.elbow, 1.70, 1.46), p.sub(hem).dot(axis), 0.16)
+            out = bloodshot.sdf_smin_cubic(out, sleeve, 0.8)
+        }
+        out
+    }
+}
+
+/// Ribbed band round the neck, in the space of the chest.
+@derive(Copy)
+priv struct Collar {}
+impl bloodshot.SdfField for Collar {
+    fn dist(_c: Collar, q: bloodshot.V3) -> f32 {
+        let r = std.f32.sqrt(q.x * q.x + q.z * q.z) - 1.94
+        bloodshot.sdf_round_box(v(r, neckline(q) + 0.08, 0.0), v(0.20, 0.40, 1.0), 0.17) * 0.8
+    }
+}
+
+/// Open-ear headset in head space: a pad on each cheekbone, a hook over the ear, a pod behind
+/// it, a band round the nape and a boom microphone on the left.
+@derive(Copy)
+pub struct Headset {}
+impl bloodshot.SdfField for Headset {
+    fn dist(_f: Headset, p: bloodshot.V3) -> f32 {
+        // Paired forms are built once, on the +X side.
+        let m = v(std.f32.abs(p.x), p.y, p.z)
+        let pad = bloodshot.figure.blob(m.sub(v(2.52, -0.38, 1.72)), v(0.24, 0.52, 0.42), 2.6)
+        let hook: f32 = 1.0e9
+        let from = v(2.62, -0.10, 1.64)
+        for i in 1..17 {
+            // An arch over the ear, wider at the top and further out behind.
+            let t = i.to_f32() / 16.0
+            let a = std.f32.PI * t
+            let to = v(2.62 + 0.24 * t + 0.28 * std.f32.sin(a), -0.10 - 0.55 * t * t * t * t + 0.92 * std.f32.sin(a), 0.42 + 1.22 * std.f32.cos(a))
+            hook = std.f32.min(hook, limb(m, from, to, 0.13, 0.13))
+            from = to
+        }
+        let pod = bloodshot.sdf_round_box(m.sub(v(2.80, -0.92, -1.12)), v(0.17, 0.36, 0.56), 0.15)
+        let e = std.f32.sqrt(p.x * p.x / 7.84 + p.z * p.z / 10.9)
+        let ring = v((e - 1.0) * 3.0, p.y + 0.78, 0.0)
+        let band = std.f32.max(bloodshot.sdf_round_box(ring, v(0.09, 0.17, 1.0), 0.08), p.z + 1.0)
+        let side = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(pad, hook, 0.18), bloodshot.sdf_smin_cubic(pod, band, 0.12), 0.18)
+        let pivot = v(2.76, -0.38, 1.80)
+        let tip = v(1.95, -2.10, 3.55)
+        let boom = std.f32.min(limb(p, pivot, tip, 0.085, 0.085), limb(p, pivot.lerp(tip, 0.72), tip, 0.13, 0.17))
+        bloodshot.sdf_smin_cubic(side, boom, 0.08)
+    }
+}
+
+pub fn headset() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    bloodshot.figure.mesh(Headset {}, v(-3.4, -2.5, -3.7), v(3.4, 1.2, 4.0), 0.02)?
+}
+
+pub fn headset_material() -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo: v(0.030, 0.030, 0.034), roughness: 0.42, specular_weight: 0.8 }
+}
+
+pub fn collar() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    bloodshot.figure.mesh(Collar {}, v(-2.6, -4.2, -2.6), v(2.6, -0.6, 2.6), 0.02)?
+}
+
+/// The black shirt in daylight, light enough to show its form.
+pub fn shirt_material() -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo: v(0.017, 0.0175, 0.020), ..bloodshot.figure.cloth_material() }
+}

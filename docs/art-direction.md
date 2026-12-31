@@ -2,7 +2,8 @@
 
 ## Look
 
-- **Background:** near black, so images blend into X's dark page. Light may glow in haze, but the edges and most of the frame stay black.
+- **Background:** near black for scenes, so images blend into X's dark page. Light may glow in haze, but the edges and most of the frame stay black.
+- **Cutouts:** objects and the avatar for light pages are transparent, in soft daylight with a contact shadow. Check them on white and on near black.
 - **Light:** warm orange rims and a soft key. Mood comes from visible sources such as a lamp or a screen.
 - **Material:** smooth matte clay with rounded edges.
 - **Palette:** orange, cream, rust and coal.
@@ -10,6 +11,8 @@
 ## Character
 
 - Dark brown cropped hair with a fade, and a full beard.
+- Broad build: sturdy neck, full chest and middle, thick arms. Never slim.
+- The neck is short and narrower than the head, and slopes into round shoulders about twice as wide as the head. It bends at its base (`bloodshot.body.nod`), so it stays inside the collar.
 - Plain black short-sleeved shirt with a collar.
 - Black open-ear, bone-conduction headset: pads on the cheekbones, hooks over the ears, a band behind the neck and a boom microphone. The ears stay visible. No logo.
 - Poses are relaxed and asymmetric: leaning, resting on an elbow, head slightly tilted.

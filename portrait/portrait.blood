@@ -30,7 +30,7 @@ impl bloodshot.Painter for Bust {
             bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(7u64), environment: v(0.0080, 0.0076, 0.0076) }
         )
         let turn = 2.0 * std.f32.PI * bloodshot.secs(sample.t_ns) / bloodshot.secs(bloodshot.ms(TURN_MS))
-        b.figure.place(mut stage.scene3d, bloodshot.figure.turned(HEAD_YAW + turn, v(NECK_X, bloodshot.figure.HEAD_Y, 0.0)))
+        b.figure.place(mut stage.scene3d, bloodshot.figure.turned(HEAD_YAW + turn, v(NECK_X, bloodshot.figure.HEAD_Y, 0.0)), .Beauty)
         let body = bloodshot.figure.turned(BODY_YAW + turn, v(NECK_X, 0.0, 0.0))
         stage.scene3d.instance(b.torso, body, bloodshot.figure.cloth_material())
         stage.scene3d.instance(b.collar, body, bloodshot.figure.cloth_material())
@@ -46,7 +46,7 @@ impl bloodshot.Painter for Bust {
 
 priv fn study() -> bloodshot.Scene<Bust> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let figure = bloodshot.figure.Figure.sculpt(mut g)?
+    let figure = bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.STOCKY)?
     let torso = bloodshot.figure.mesh(bloodshot.figure.Cloth.Torso, v(-6.0, -7.5, -4.6), v(6.0, -1.0, 4.4), 0.03)?
     let collar = bloodshot.figure.mesh(bloodshot.figure.Cloth.Collar, v(-3.0, -5.6, -3.0), v(3.0, -0.8, 3.0), 0.016)?
     let rig = Bust { figure, torso: g.add(move torso), collar: g.add(move collar), panel: g.add(bloodshot.Mesh3D.panel()) }
