@@ -12,36 +12,32 @@ priv const HERO_YAW: f32 = -0.42
 /// The turn runs round this point, between the back and the hands.
 priv const PIVOT: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: 2.4 }
 
-/// The mug in the space of the left hand: upright when the thumb points up, its handle in the
-/// crook of the fingers.
-priv fn mug() -> bloodshot.Transform3D {
-    let turn = bloodshot.Transform3D { x: v(0.0, 1.0, 0.0), y: v(-1.0, 0.0, 0.0), z: v(0.0, 0.0, 1.0) }
-    bloodshot.Transform3D { origin: v(-0.20, -0.42, 1.10).sub(turn.point(bloodshot.desk.HANDLE)), ..turn }
+/// The shirt, cut flat where it meets the ledge.
+@derive(Copy)
+priv struct Bust { shirt: bloodshot.body.Shirt }
+impl bloodshot.SdfField for Bust {
+    fn dist(b: Bust, p: bloodshot.V3) -> f32 { bloodshot.sdf_smax_cubic(b.shirt.dist(p), LEDGE - p.y, 0.3) }
 }
 
-priv fn stance() -> bloodshot.body.Stance {
-    // The left hand holds the mug by its handle.
-    let left = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(4.3, -7.2, 7.3), v(-0.40, 0.0, 1.0), v(1.0, 0.0, 0.40))
-        elbow: v(0.4, -1.0, 0.1), forward: 0.12
-        grip: bloodshot.hand.open().closed(bloodshot.hand.hooked(), bloodshot.desk.Prop.Mug, mug(), -1.0)
+priv fn leaning() -> bloodshot.body.Pose {
+    let hips = bloodshot.Transform3D.at(bloodshot.body.HIPS)
+    let chest = hips.compose(bloodshot.body.tilted(-0.05)).pitch(0.20).compose(bloodshot.Transform3D.at(v(0.0, -bloodshot.body.HIPS.y, 0.0)))
+    // The left hand holds the mug, thumb up.
+    let left = bloodshot.body.Arm {
+        shoulder: chest.point(bloodshot.body.shoulder(1.0)), elbow: v(6.0, -9.7, 4.2)
+        hand: bloodshot.body.hand_at(v(4.3, -6.9, 7.2), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), thumb: -1.0, curl: 0.42
     }
     // The right forearm lies across the front.
-    let flat = bloodshot.body.hand_at(v(0.7, LEDGE + 0.34, 5.4), v(1.0, 0.0, 0.32), v(0.0, 1.0, 0.0))
-    let right = bloodshot.body.Reach {
-        hand: flat, elbow: v(-0.7, -0.5, 0.25), forward: 0.10
-        grip: bloodshot.hand.open().resting(bloodshot.hand.bent(), flat, LEDGE, 1.0)
+    let right = bloodshot.body.Arm {
+        shoulder: chest.point(bloodshot.body.shoulder(-1.0)), elbow: v(-5.4, -9.7, 4.6)
+        hand: bloodshot.body.hand_at(v(0.3, -10.1, 7.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0)), thumb: 1.0, curl: 0.12
     }
-    bloodshot.body.Stance {
-        pelvis: bloodshot.body.Turn { pitch: -0.12 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.43, tilt: -0.05 })
-        neck: bloodshot.body.Turn { pitch: -0.16, tilt: 0.05, yaw: 0.20 }, head: bloodshot.body.Turn { pitch: -0.13, tilt: 0.05, yaw: 0.22 }
-        arms: [left, right], rest: LEDGE
-    }
+    bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.12, -0.12, 0.0), arms: [left, right] }
 }
 
 @derive(Copy)
 priv struct Toy {
-    body: bloodshot.body.Skeleton
+    pose: bloodshot.body.Pose
     figure: bloodshot.figure.Figure
     shirt: bloodshot.MeshId
     collar: bloodshot.MeshId
@@ -60,13 +56,15 @@ impl bloodshot.Painter for Toy {
         bloodshot.studio.begin(mut stage, pass, middle, 19.0, 0.13)
         let turn = 2.0 * std.f32.PI * (sample.frame % VIEWS).to_f32() / VIEWS.to_f32()
         let root = bloodshot.figure.turned(HERO_YAW + turn, v(0.0, -LEDGE, 0.0)).compose(bloodshot.Transform3D.at(PIVOT.mul(-1.0)))
-        let head = root.compose(t.body.head)
+        let head = root.compose(t.pose.head)
         t.figure.place(mut stage.scene3d, head, pass)
         stage.scene3d.instance(t.headset, head, bloodshot.studio.finish(pass, bloodshot.body.headset_material()))
         stage.scene3d.instance(t.shirt, root, bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
-        stage.scene3d.instance(t.collar, root.compose(t.body.chest), bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
+        stage.scene3d.instance(t.collar, root.compose(t.pose.chest), bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
         stage.scene3d.instance(t.arms, root, bloodshot.studio.finish(pass, bloodshot.figure.skin_material()))
-        let mug = root.compose(t.body.arms[0].hand).compose(mug())
+        // Upright in the grip, its middle one radius off the palm.
+        let grip = t.pose.arms[0].hand.point(v(0.0, -1.5, 0.55))
+        let mug = root.compose(bloodshot.figure.turned(3.5, grip.sub(v(0.0, 1.1, 0.0))))
         stage.scene3d.instance(t.mug, mug, bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.CREAM)))
         bloodshot.studio.light(mut stage, pass, t.panel, t.floor, middle)
     }
@@ -74,13 +72,13 @@ impl bloodshot.Painter for Toy {
 
 priv fn study() -> bloodshot.Scene<Toy> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let body = stance().solve()
+    let pose = leaning()
     let rig = Toy {
-        body
-        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.smirk(), body.chest_from_head())?
-        shirt: g.add(body.shirt_mesh(LEDGE, 0.04)?)
+        pose
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED)?
+        shirt: g.add(bloodshot.figure.mesh(Bust { shirt: bloodshot.body.Shirt { pose } }, v(-8.6, -10.8, -5.4), v(8.6, -1.0, 7.0), 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
-        arms: body.arms(mut g, 0.03)?
+        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 11.2), 0.03)?)
         headset: g.add(bloodshot.body.headset()?)
         mug: g.add(bloodshot.desk.mug()?)
         panel: g.add(bloodshot.Mesh3D.panel())

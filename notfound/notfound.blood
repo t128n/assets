@@ -14,50 +14,42 @@ priv const UNDER: f32 = 19.0
 
 // ── Pose ────────────────────────────────────────────────────────────────────
 
+/// On hands and knees in floor space: the character faces +Z and the floor is y = 0.
+/// `body` maps body space to floor space; the pose is in body space.
+@derive(Copy)
+priv struct Crawl { body: bloodshot.Transform3D, pose: bloodshot.body.Pose, torch: bloodshot.Transform3D }
+
 /// Three quarters from the side, so back, thigh and shin all show.
 priv fn place() -> bloodshot.Transform3D { bloodshot.figure.turned(0.88, v(-1.9, 0.0, -2.0)) }
 
-/// Middle of the torch, and where its beam meets the floor.
-priv const TORCH: bloodshot.V3 = bloodshot.V3 { x: 8.7, y: 5.4, z: 10.1 }
-priv const SPOT: bloodshot.V3 = bloodshot.V3 { x: 7.1, y: 0.0, z: 14.6 }
-
-/// On hands and knees in floor space: the character faces +Z and the floor is y = 0.
-priv fn stance() -> bloodshot.body.Stance {
-    // The left arm reaches ahead. The torch aims at the floor and the hand follows it.
-    let aimed = bloodshot.body.hand_at(TORCH, SPOT.sub(TORCH), v(-0.28, 0.57, -0.04))
-    let left = bloodshot.body.Reach {
-        hand: aimed.compose(bloodshot.body.seen_from(torch(), bloodshot.Transform3D {}))
-        elbow: v(0.97, 0.17, -0.32), forward: 0.20
-        grip: bloodshot.hand.open().closed(bloodshot.hand.fist(), Form.Torch, torch(), -1.0)
+priv fn crawling() -> Crawl {
+    // The back is nearly level and lifts a little at the chest.
+    let waist = v(0.0, -8.0, 0.0)
+    let arch = bloodshot.Transform3D.at(waist).pitch(-0.38).compose(bloodshot.Transform3D.at(waist.mul(-1.0)))
+    let lean = bloodshot.Transform3D {}.pitch(1.32)
+    let body = bloodshot.Transform3D { x: lean.x, y: lean.y, z: lean.z, origin: v(0.0, 10.9, 5.6).sub(lean.point(arch.origin)) }
+    let chest = body.compose(arch)
+    // The right arm props the chest up, straight below its shoulder.
+    let right = bloodshot.body.Arm {
+        shoulder: chest.point(bloodshot.body.shoulder(-1.0)), elbow: v(-5.1, 4.9, 1.3)
+        hand: bloodshot.body.hand_at(v(-4.8, 0.48, 2.9), v(-0.10, 0.0, 1.0), v(0.0, 1.0, 0.0)), thumb: 1.0, curl: 0.0
     }
-    // The right arm props the chest up on a flat hand.
-    let flat = bloodshot.body.hand_at(v(-4.1, 0.30, 4.6), v(-0.12, 0.0, 1.0), v(0.0, 1.0, 0.0))
-    let right = bloodshot.body.Reach {
-        hand: flat, elbow: v(-0.6, 0.0, -1.0), grip: bloodshot.hand.fanned().resting(bloodshot.hand.bent(), flat, 0.0, 1.0)
+    // The left arm reaches ahead with the torch across its palm.
+    let left = bloodshot.body.Arm {
+        shoulder: chest.point(bloodshot.body.shoulder(1.0)), elbow: v(5.8, 5.6, 4.4)
+        hand: bloodshot.body.hand_at(v(4.6, 5.9, 8.4), v(-0.10, -0.50, 0.85), v(1.0, 0.0, 0.1)), thumb: -1.0, curl: 0.80
     }
-    // The back is nearly level and lifts toward the chest. The head comes up to look ahead.
-    bloodshot.body.Stance {
-        hips: v(-0.45, 7.6, -6.0), pelvis: bloodshot.body.Turn { pitch: 1.42 }
-        spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: -0.32, tilt: 0.05, yaw: -0.10 })
-        rest: 0.0, neck: bloodshot.body.Turn { pitch: -0.34, yaw: -0.05, tilt: 0.02 }, head: bloodshot.body.Turn { pitch: -0.18, yaw: -0.07, tilt: 0.03 }
-        arms: [left, right]
-        legs: [
-            bloodshot.body.Step { ankle: v(2.3, 1.0, -12.4), toes: v(0.05, -0.10, -1.0), knee: v(0.35, -1.0, 0.8) }
-            bloodshot.body.Step { ankle: v(-2.5, 1.0, -12.4), toes: v(-0.05, -0.10, -1.0), knee: v(-0.2, -1.0, 0.8) }
-        ]
+    Crawl {
+        body
+        pose: bloodshot.body.Pose { chest: arch, head: bloodshot.body.nod(chest, 0.05, -0.66, -0.42), arms: [left.within(body), right.within(body)] }
+        torch: bloodshot.body.hand_at(left.hand.point(v(0.0, -0.98, 0.60)), v(-0.15, -0.80, 1.0), v(0.0, 1.0, 0.0))
     }
-}
-
-/// The torch in the space of the left hand: across the palm, and out between thumb and finger.
-priv fn torch() -> bloodshot.Transform3D {
-    let along = v(-0.79, 0.07, 0.61)
-    bloodshot.body.hand_at(v(0.0, -0.88, 0.40).add(along.mul(0.85)), along, v(0.0, 1.0, 0.0))
 }
 
 // ── Fields ──────────────────────────────────────────────────────────────────
 
 @derive(Copy)
-priv enum Form { Torch, Sheet, Lines }
+priv enum Form { Torch, Sheet, Lines, Shoes }
 
 impl bloodshot.SdfField for Form {
     fn dist(f: Form, p: bloodshot.V3) -> f32 {
@@ -85,93 +77,64 @@ impl bloodshot.SdfField for Form {
                 }
                 best
             }
-        }
-    }
-}
-
-// ── Beam ────────────────────────────────────────────────────────────────────
-
-/// Where the light leaves the torch, along its axis: in the bowl of its head, clear of the glass.
-priv const LENS: f32 = 3.24
-/// The dust that shows the beam, in torch space: half the size of its box, and its middle. The
-/// lamp has to sit inside the box, or the faces of the box cast shadows.
-priv const DUST: bloodshot.V3 = bloodshot.V3 { x: 3.4, y: 3.4, z: 4.9 }
-priv const DUST_AT: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: 7.35 }
-/// Scattering of the dust at the lens, and what it absorbs on top, which keeps the beam warm.
-priv const THICK: f32 = 0.80
-priv const WARMTH: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.05, z: 0.24 }
-
-/// Radius of the beam at `z` in torch space.
-priv fn beam_radius(z: f32) -> f32 { 0.90 + 0.23 * (z - LENS) }
-
-/// Dust fills the cone of the beam and thins out along it, down to the floor.
-priv fn dust(held: bloodshot.Transform3D) -> bloodshot.Vol3D fails { bloodshot.Error } {
-    let (nx, ny, nz) = (72u32, 72u32, 96u32)
-    let vol = bloodshot.Vol3D.new(nx, ny, nz)?
-    for k in 0..nz {
-        for j in 0..ny {
-            for i in 0..nx {
-                let p = DUST_AT.add(v(
-                    DUST.x * (2.0 * (i.to_f32() + 0.5) / nx.to_f32() - 1.0)
-                    DUST.y * (2.0 * (j.to_f32() + 0.5) / ny.to_f32() - 1.0)
-                    DUST.z * (2.0 * (k.to_f32() + 0.5) / nz.to_f32() - 1.0)
-                ))
-                let edge = bloodshot.figure.step(1.0, 0.72, std.f32.sqrt(p.x * p.x + p.y * p.y) / beam_radius(p.z))
-                let far = bloodshot.figure.mix(1.0, 0.15, bloodshot.figure.step(LENS, 7.4, p.z))
-                let floor = bloodshot.figure.step(0.0, 0.35, held.point(p).y)
-                let d = edge * far * floor * bloodshot.figure.step(LENS, LENS + 0.3, p.z)
-                vol.set(i, j, k, (d, d, 0.0, 1.0))
+            // Floor space: toes on the floor behind the shins, soles facing back.
+            .Shoes => {
+                let q = v(std.f32.abs(p.x) - 2.35, p.y, p.z)
+                bloodshot.sdf_smin_cubic(limb(q, v(0.0, 1.55, -12.9), v(0.0, 1.0, -14.6), 1.12, 0.95), limb(q, v(0.0, 2.3, -13.6), v(0.0, 1.0, -14.7), 0.95, 0.90), 0.4)
             }
         }
     }
-    vol
 }
 
-/// The dust scatters the light of the torch. In the matte it only dims the sky, by as much as it
-/// covers.
-priv fn dust_material(pass: bloodshot.studio.Pass, volume: bloodshot.VolId) -> bloodshot.Material3D {
-    let cover = THICK + WARMTH.y
-    let (scatter, absorb) = match pass { .Beauty => (THICK, WARMTH), _ => (0.0f32, v(cover, cover, cover)) }
-    bloodshot.Material3D {
-        ior: 1.0, transmission: 1.0, transparent_shadows: true
-        medium: bloodshot.Medium3D {
-            volume, half_extent: DUST, majorant: THICK + WARMTH.z, sigma_s_scale: scatter, sigma_a_scale: absorb
-            light_sampling: true, max_scatters: 8u32
-        }
+priv fn limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, ra: f32, rb: f32) -> f32 { bloodshot.body.limb(p, a, b, ra, rb) }
+
+/// Trousers in floor space: the seat follows the back, the knees stand under it, the shins lie flat.
+@derive(Copy)
+priv struct Trousers { body: bloodshot.Transform3D }
+impl bloodshot.SdfField for Trousers {
+    fn dist(t: Trousers, p: bloodshot.V3) -> f32 {
+        let seat = bloodshot.figure.blob(bloodshot.body.local(t.body, p).sub(v(0.0, -12.9, 0.35)), v(3.3, 2.05, 2.05), 2.2)
+        let q = v(std.f32.abs(p.x), p.y, p.z)
+        let thigh = limb(q, v(1.75, 5.7, -6.7), v(2.35, 1.7, -6.0), 1.80, 1.55)
+        let shin = limb(q, v(2.35, 1.6, -6.1), v(2.35, 1.4, -12.8), 1.50, 1.05)
+        bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(seat, thigh, 0.7), shin, 0.5)
     }
 }
 
-/// Opacity of the lit floor: solid in the middle of the pool, gone at its edge.
-priv fn pool() -> bloodshot.Color2D fails { bloodshot.Error } {
-    let n = 128u32
-    let out: Vec<u8> = []
-    for j in 0..n {
-        for i in 0..n {
-            let x = 2.0 * (i.to_f32() + 0.5) / n.to_f32() - 1.0
-            let y = 2.0 * (j.to_f32() + 0.5) / n.to_f32() - 1.0
-            let a = (255.0 * 0.92 * bloodshot.figure.step(1.0, 0.45, std.f32.sqrt(x * x + y * y))).to_u8()
-            for _ in 0..3 { out.push(a) }
-            out.push(255u8)
-        }
+/// The shirt, tapering from the chest to the belt.
+@derive(Copy)
+priv struct Top { shirt: bloodshot.body.Shirt }
+impl bloodshot.SdfField for Top {
+    fn dist(t: Top, p: bloodshot.V3) -> f32 {
+        let slim = 1.0 + 0.42 * bloodshot.figure.step(-7.5, -13.5, p.y)
+        let q = v(p.x * (0.5 + 0.5 * slim), p.y, (p.z + 0.3) * slim - 0.3)
+        bloodshot.sdf_smax_cubic(t.shirt.dist(q) / slim, -13.0 - p.y, 0.30)
     }
-    bloodshot.Color2D.from_linear_rgba8(n, n, out.view_of())?
 }
 
-/// The pool of light on the floor: where the beam lands, stretched along its way.
-priv fn pool_at(held: bloodshot.Transform3D) -> bloodshot.Transform3D {
-    let along = held.origin.y / -held.z.y
-    let radius = beam_radius(along)
-    let way = v(held.z.x, 0.0, held.z.z).unit()
-    let long = radius / -held.z.y
-    bloodshot.Transform3D { x: way.mul(2.1 * long), y: way.cross(v(0.0, 1.0, 0.0)).mul(-2.1 * radius), z: v(0.0, 1.0, 0.0), origin: held.point(v(0.0, 0.0, along)).add(v(0.0, 0.02, 0.0)) }
+/// The beam is cut into slices along its length, each fainter than the one before.
+priv const SLICES: u64 = 28
+priv const BEAM_FROM: f32 = 3.2
+priv const BEAM_LONG: f32 = 6.6
+
+/// One slice in torch space, cut off at the floor.
+@derive(Copy)
+priv struct Beam { torch: bloodshot.Transform3D, slice: u64 }
+impl bloodshot.SdfField for Beam {
+    fn dist(b: Beam, p: bloodshot.V3) -> f32 {
+        let thick = BEAM_LONG / SLICES.to_f32()
+        let r = std.f32.sqrt(p.x * p.x + p.y * p.y)
+        let cone = (r - 0.86 - 0.22 * (p.z - BEAM_FROM)) * 0.97
+        let along = std.f32.abs(p.z - BEAM_FROM - thick * (b.slice.to_f32() + 0.5)) - 0.5 * thick
+        std.f32.max(std.f32.max(cone, along), 0.04 - b.torch.point(p).y)
+    }
 }
 
 // ── Set ─────────────────────────────────────────────────────────────────────
 
 @derive(Copy)
 priv struct Search {
-    body: bloodshot.body.Skeleton
-    held: bloodshot.Transform3D
+    crawl: Crawl
     figure: bloodshot.figure.Figure
     shirt: bloodshot.MeshId
     collar: bloodshot.MeshId
@@ -181,15 +144,20 @@ priv struct Search {
     headset: bloodshot.MeshId
     torch: bloodshot.MeshId
     lens: bloodshot.MeshId
-    haze: bloodshot.MeshId
-    volume: bloodshot.VolId
-    pool: bloodshot.Map3D
+    beam: [bloodshot.MeshId; 28]
     top: bloodshot.MeshId
     post: bloodshot.MeshId
     ground: bloodshot.MeshId
     sheet: bloodshot.MeshId
     lines: bloodshot.MeshId
     panel: bloodshot.MeshId
+}
+
+/// A slice glows with its share of colour plus the sky behind it, which the cutout takes out again.
+priv fn beam_material(pass: bloodshot.studio.Pass, slice: u64) -> bloodshot.Material3D {
+    let clear = bloodshot.figure.mix(0.22, 1.0, std.f32.pow((slice.to_f32() + 0.5) / SLICES.to_f32(), 0.8))
+    let warm = match pass { .Beauty => v(1.0, 0.56, 0.13).mul(1.0 - clear), _ => v(0.0, 0.0, 0.0) }
+    bloodshot.Material3D { albedo: v(0.0, 0.0, 0.0), roughness: 1.0, specular_weight: 0.0, emission: bloodshot.studio.SKY.mul(clear).add(warm) }
 }
 
 /// Place `mesh` as `pass` sees it.
@@ -204,26 +172,20 @@ impl bloodshot.Painter for Search {
         let middle = v(0.0, 9.3, 0.0)
         bloodshot.studio.begin(mut stage, pass, middle, 26.6, 0.06)
         let place = place()
-        let head = place.compose(n.body.head)
-        let torch = place.compose(n.held)
+        let body = place.compose(n.crawl.body)
+        let head = place.compose(n.crawl.pose.head)
+        let torch = place.compose(n.crawl.torch)
         n.figure.place(mut stage.scene3d, head, pass)
         put(mut stage, pass, n.headset, head, bloodshot.body.headset_material())
-        put(mut stage, pass, n.shirt, place, bloodshot.body.shirt_material())
-        put(mut stage, pass, n.collar, place.compose(n.body.chest), bloodshot.body.shirt_material())
-        put(mut stage, pass, n.arms, place, bloodshot.figure.skin_material())
+        put(mut stage, pass, n.shirt, body, bloodshot.body.shirt_material())
+        let collar = body.compose(n.crawl.pose.chest)
+        put(mut stage, pass, n.collar, collar, bloodshot.body.shirt_material())
+        put(mut stage, pass, n.arms, body, bloodshot.figure.skin_material())
         put(mut stage, pass, n.trousers, place, bloodshot.desk.matte(v(0.075, 0.052, 0.040)))
         put(mut stage, pass, n.shoes, place, bloodshot.desk.matte(bloodshot.desk.CREAM))
         put(mut stage, pass, n.torch, torch, bloodshot.desk.matte(bloodshot.desk.RUST))
-        put(mut stage, pass, n.lens, torch.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 3.10)).scaled(1.2, 1.2, 0.14)), bloodshot.desk.glow(v(6.0, 4.2, 2.0)))
-        // The floor itself stays out of the cutout, so only the part the torch lights is there.
-        match pass {
-            .Shadow => ()
-            _ => {
-                stage.scene3d.instance(n.haze, torch.compose(bloodshot.Transform3D.at(DUST_AT)), dust_material(pass, n.volume))
-                let floor = bloodshot.studio.finish(pass, bloodshot.desk.matte(v(1.0, 0.88, 0.37)))
-                stage.scene3d.instance(n.panel, place.compose(pool_at(n.held)), bloodshot.Material3D { alpha_map: n.pool, ..floor })
-            }
-        }
+        put(mut stage, pass, n.lens, torch.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 2.75))), bloodshot.desk.glow(v(3.0, 2.2, 1.2)))
+        match pass { .Shadow => (), _ => { for i in 0..SLICES { stage.scene3d.instance(n.beam[i], torch, beam_material(pass, i)) } } }
 
         let wood = v(0.30, 0.105, 0.036)
         put(mut stage, pass, n.top, bloodshot.Transform3D.at(v(0.0, UNDER + 0.5, 0.0)), bloodshot.desk.matte(wood))
@@ -237,12 +199,7 @@ impl bloodshot.Painter for Search {
 
         // The desktop shades the usual key, so a low one from the front reaches under it.
         match pass {
-            .Beauty => {
-                bloodshot.figure.light(mut stage.scene3d, n.panel, v(-10.0, 12.0, 40.0), v(0.0, 9.0, 0.0), 10.0, v(1.7, 1.4, 1.12))
-                let reach = n.held.origin.y / -n.held.z.y
-                let bulb = bloodshot.Spot3D { center: torch.point(v(0.0, 0.0, LENS)), aim: torch.point(v(0.0, 0.0, reach)), width: 1.1, height: 1.1, inner_deg: 9.0, outer_deg: 15.0 }
-                stage.scene3d.spot(n.panel, bulb.irradiance_at_aim(v(22.0, 7.6, 1.0)))
-            }
+            .Beauty => bloodshot.figure.light(mut stage.scene3d, n.panel, v(-10.0, 12.0, 40.0), v(0.0, 9.0, 0.0), 10.0, v(1.7, 1.4, 1.12))
             _ => ()
         }
         bloodshot.studio.light(mut stage, pass, n.panel, n.ground, middle)
@@ -251,19 +208,24 @@ impl bloodshot.Painter for Search {
 
 priv fn study() -> bloodshot.Scene<Search> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let body = stance().solve()
-    let held = body.arms[0].hand.compose(torch())
+    let crawl = crawling()
+    let pose = crawl.pose
+    let beam = [bloodshot.MeshId { index: 0u32 }; 28]
+    for i in 0..SLICES {
+        let z = BEAM_FROM + BEAM_LONG * i.to_f32() / SLICES.to_f32()
+        beam[i] = g.add(bloodshot.figure.mesh(Beam { torch: crawl.torch, slice: i }, v(-2.8, -2.8, z - 0.1), v(2.8, 2.8, z + 0.4), 0.035)?)
+    }
     let rig = Search {
-        body, held
-        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.puzzled(), body.chest_from_head())?
-        shirt: g.add(body.shirt_mesh(0.0, 0.045)?)
+        crawl
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED)?
+        shirt: g.add(bloodshot.figure.mesh(Top { shirt: bloodshot.body.Shirt { pose } }, v(-9.5, -14.7, -8.5), v(9.5, 1.0, 9.0), 0.045)?)
         collar: g.add(bloodshot.body.collar()?)
-        arms: body.arms(mut g, 0.04)?
-        trousers: g.add(body.trousers_mesh(0.05)?)
-        shoes: g.add(body.shoes_mesh(0.03)?)
+        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-10.0, -14.0, -9.0), v(12.0, 7.0, 14.0), 0.04)?)
+        trousers: g.add(bloodshot.figure.mesh(Trousers { body: crawl.body }, v(-5.2, -0.2, -14.6), v(5.2, 12.0, -3.0), 0.05)?)
+        shoes: g.add(bloodshot.figure.mesh(Form.Shoes, v(-3.8, -0.2, -16.0), v(3.8, 3.6, -11.4), 0.03)?)
         headset: g.add(bloodshot.body.headset()?)
         torch: g.add(bloodshot.figure.mesh(Form.Torch, v(-1.4, -1.4, -2.3), v(1.4, 1.4, 3.7), 0.03)?)
-        haze: g.add(bloodshot.desk.slab(DUST, 0.05, 0.2)?), volume: g.volume(dust(held)?, .Rgba16Float)?, pool: pool()?.upload_linear(mut g)?.clamp()
+        beam
         lens: g.add(bloodshot.Mesh3D.sphere(0.72, 4))
         top: g.add(bloodshot.desk.slab(v(18.9, 0.5, 8.5), 0.3, 0.08)?)
         post: g.add(bloodshot.desk.slab(v(0.8, UNDER * 0.5, 0.8), 0.3, 0.06)?)

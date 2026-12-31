@@ -56,8 +56,5 @@ git config core.hooksPath .githooks # once per clone: check affected assets befo
 
 Create `<name>/<name>.blood` with `namespace bloodshot.<name>`, then run `./scripts/render.sh <name>`.
 The character lives in [shared/figure.blood](shared/figure.blood); use `bloodshot.figure` to place them in a new scene.
-Their body is in [shared/body.blood](shared/body.blood), their hands in [shared/hand.blood](shared/hand.blood), desk props and colours in [shared/desk.blood](shared/desk.blood).
-
-To pose the character, fill in a `bloodshot.body.Stance`: where the hips sit, how the spine, neck and head turn, and where hands and feet go. `solve` finds the elbows and knees and keeps bone lengths and joint limits. [avatar.blood](avatar/avatar.blood) is a short example with a hand on a mug and one on the table.
-
+Their body is in [shared/body.blood](shared/body.blood), desk props and colours in [shared/desk.blood](shared/desk.blood).
 For an object on a transparent background, build a `bloodshot.studio.Model`; [torbit.blood](torbit/torbit.blood) is a short example. Its `motion` function is the hover animation.

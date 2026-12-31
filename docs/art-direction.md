@@ -10,16 +10,12 @@
 
 ## Character
 
-- Dark brown hair: short faded sides and a few chunky locks on top, swept back to his left with volume at the forehead. A full beard that tapers to the chin. Both are smooth clay like everything else, without fur, and fade into stubble at the edge.
-- Eyes are dark ovals about two eye-widths apart, with lids and one catch-light, on the same side of both. The nose is round. Cheekbones and eye sockets give the face planes, and the bare skin round the mouth hugs the smile. The expression fits the scene: `smirk`, `puzzled` or `focused` in [shared/figure.blood](../shared/figure.blood).
-- Skin lets in a little light and is warmer at the nose, ears, knuckles and elbows.
+- Dark brown cropped hair with a fade, and a full beard.
 - Broad build: sturdy neck, full chest and middle, thick arms. Never slim.
-- The neck is short and narrower than the head, and slopes into round shoulders about twice as wide as the head. Its muscles twist when the head turns.
-- Plain black short-sleeved shirt with a collar. The collar is a thin flat band, not a tube. The cloth is smooth clay: it sags and the sleeves stand open, but it has no wrinkles.
+- The neck is short and narrower than the head, and slopes into round shoulders about twice as wide as the head. It bends at its base (`bloodshot.body.nod`), so it stays inside the collar.
+- Plain black short-sleeved shirt with a collar.
 - Black open-ear, bone-conduction headset: pads on the cheekbones, hooks over the ears, a band behind the neck and a boom microphone. The ears stay visible. No logo.
-- Poses are relaxed and asymmetric: leaning, resting on an elbow, head slightly tilted. When he faces the viewer he looks at them.
-- Weight shows. Whatever carries the body rests on something and is flattened by it, and the centre of mass stays over the supports.
-- Hands touch what they hold. Close them with `Grip.closed` or `Grip.resting`, never by eye.
+- Poses are relaxed and asymmetric: leaning, resting on an elbow, head slightly tilted.
 
 ## Modelling
 
