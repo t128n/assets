@@ -20,18 +20,17 @@ impl bloodshot.SdfField for Bust {
 }
 
 priv fn leaning() -> bloodshot.body.Pose {
-    let hips = bloodshot.Transform3D.at(bloodshot.body.HIPS)
-    let chest = hips.compose(bloodshot.body.tilted(-0.05)).pitch(0.20).compose(bloodshot.Transform3D.at(v(0.0, -bloodshot.body.HIPS.y, 0.0)))
+    let chest = bloodshot.body.bent(-0.05, 0.20)
     // The left hand holds the mug, thumb up.
-    let left = bloodshot.body.Arm {
-        shoulder: chest.point(bloodshot.body.shoulder(1.0)), elbow: v(6.0, -9.7, 4.2)
-        hand: bloodshot.body.hand_at(v(4.3, -6.9, 7.2), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), thumb: -1.0, curl: 0.42
-    }
+    let left = bloodshot.body.Arm.at(
+        chest, bloodshot.body.shoulder(1.0), v(6.0, -9.7, 4.2)
+        bloodshot.body.hand_at(v(4.3, -6.9, 7.2), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), 0.42
+    )
     // The right forearm lies across the front.
-    let right = bloodshot.body.Arm {
-        shoulder: chest.point(bloodshot.body.shoulder(-1.0)), elbow: v(-5.4, -9.7, 4.6)
-        hand: bloodshot.body.hand_at(v(0.3, -10.1, 7.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0)), thumb: 1.0, curl: 0.12
-    }
+    let right = bloodshot.body.Arm.at(
+        chest, bloodshot.body.shoulder(-1.0), v(-5.4, -9.7, 4.6)
+        bloodshot.body.hand_at(v(0.3, -10.1, 7.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0)), 0.12
+    )
     bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.12, -0.12, 0.0), arms: [left, right] }
 }
 

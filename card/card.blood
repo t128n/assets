@@ -17,16 +17,15 @@ priv const HINGE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -10.3, z: 11.4 }
 
 /// Both hands on the laptop, the head turned from the screen to the viewer.
 priv fn typing() -> bloodshot.body.Pose {
-    let hips = bloodshot.Transform3D.at(bloodshot.body.HIPS)
-    let chest = hips.compose(bloodshot.body.tilted(0.03)).pitch(0.20).compose(bloodshot.Transform3D.at(v(0.0, -bloodshot.body.HIPS.y, 0.0)))
-    let left = bloodshot.body.Arm {
-        shoulder: chest.point(bloodshot.body.shoulder(1.0)), elbow: v(6.2, -9.5, 3.6)
-        hand: bloodshot.body.hand_at(v(2.0, -9.6, 7.8), v(-0.30, -0.06, 1.0), v(0.0, 1.0, 0.1)), thumb: -1.0, curl: 0.12
-    }
-    let right = bloodshot.body.Arm {
-        shoulder: chest.point(bloodshot.body.shoulder(-1.0)), elbow: v(-6.2, -9.5, 3.6)
-        hand: bloodshot.body.hand_at(v(-2.0, -9.6, 7.6), v(0.30, -0.06, 1.0), v(0.0, 1.0, 0.1)), thumb: 1.0, curl: 0.18
-    }
+    let chest = bloodshot.body.bent(0.03, 0.20)
+    let left = bloodshot.body.Arm.at(
+        chest, bloodshot.body.shoulder(1.0), v(6.2, -9.5, 3.6)
+        bloodshot.body.hand_at(v(2.0, -9.6, 7.8), v(-0.30, -0.06, 1.0), v(0.0, 1.0, 0.1)), 0.12
+    )
+    let right = bloodshot.body.Arm.at(
+        chest, bloodshot.body.shoulder(-1.0), v(-6.2, -9.5, 3.6)
+        bloodshot.body.hand_at(v(-2.0, -9.6, 7.6), v(0.30, -0.06, 1.0), v(0.0, 1.0, 0.1)), 0.18
+    )
     bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.07, -0.08, 0.26), arms: [left, right] }
 }
 

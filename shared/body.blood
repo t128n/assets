@@ -17,12 +17,22 @@ pub fn limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, ra: f32, rb: f32)
 @derive(Copy)
 pub struct Arm { pub shoulder: bloodshot.V3, pub elbow: bloodshot.V3, pub hand: bloodshot.Transform3D, pub thumb: f32, pub curl: f32 }
 
-/// The seated character: the chest leans in over the hips and the head follows the screen.
+/// One leg. Both legs share it, mirrored at x = 0.
+@derive(Copy)
+pub struct Leg { pub hip: bloodshot.V3, pub knee: bloodshot.V3, pub ankle: bloodshot.V3 }
+
+/// Joints of the upper body, all in one space. `chest` and `head` map their own space to it.
 @derive(Copy)
 pub struct Pose { pub chest: bloodshot.Transform3D, pub head: bloodshot.Transform3D, pub arms: [Arm; 2] }
 
 /// Hips in desk space, and the same point in body space.
 pub const HIPS: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -13.0, z: -1.2 }
+
+/// Where the arm hangs from the chest, mirrored by the sign of `side`.
+pub fn shoulder(side: f32) -> bloodshot.V3 { v(4.35 * side, -4.35, -0.1) }
+
+/// The same on the header's own body, whose shoulders sit lower.
+pub fn low_shoulder(side: f32) -> bloodshot.V3 { v(4.25 * side, -5.3, 0.4) }
 
 /// Tilted by `a` radians toward -X.
 pub fn tilted(a: f32) -> bloodshot.Transform3D {
@@ -36,6 +46,16 @@ pub fn hand_at(origin: bloodshot.V3, along: bloodshot.V3, back: bloodshot.V3) ->
     let z = along.unit()
     let y = back.sub(z.mul(back.dot(z))).unit()
     bloodshot.Transform3D { x: y.cross(z), y, z, origin }
+}
+
+/// Chest bent at the hips: `tilt` toward -X, then `lean` forward.
+pub fn bent(tilt: f32, lean: f32) -> bloodshot.Transform3D {
+    bloodshot.Transform3D.at(HIPS).compose(tilted(tilt)).pitch(lean).compose(bloodshot.Transform3D.at(v(0.0, -HIPS.y, 0.0)))
+}
+
+/// Arm from `shoulder` on the chest over `elbow` to `hand`. The side of the shoulder is the side of the arm.
+pub fn Arm.at(chest: bloodshot.Transform3D, shoulder: bloodshot.V3, elbow: bloodshot.V3, hand: bloodshot.Transform3D, curl: f32) -> Arm {
+    Arm { shoulder: chest.point(shoulder), elbow, hand, thumb: if shoulder.x > 0.0 { -1.0 } else { 1.0 }, curl }
 }
 
 /// `p` in the space of a rigid transform.
@@ -96,9 +116,6 @@ pub struct Arms { pub pose: Pose }
 impl bloodshot.SdfField for Arms {
     fn dist(f: Arms, p: bloodshot.V3) -> f32 { std.f32.min(arm(f.pose.arms[0], p), arm(f.pose.arms[1], p)) }
 }
-
-/// Where the arm hangs from the chest, mirrored by the sign of `side`.
-pub fn shoulder(side: f32) -> bloodshot.V3 { v(4.35 * side, -4.35, -0.1) }
 
 /// Head centre above body space. The neck is short, so the head sits close to the shoulders.
 pub const HEAD_Y: f32 = 1.30
