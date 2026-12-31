@@ -265,26 +265,112 @@ priv fn hair(line: Hairline, p: bloodshot.V3, chest: bloodshot.Transform3D) -> f
     std.f32.max(std.f32.min(top, chin), -(grown + 0.3))
 }
 
+// ── Expression ──────────────────────────────────────────────────────────────
+
+/// How far the lids close over an eye, from 0 to 1.
 @derive(Copy)
-priv enum Part { Skin, Hair, Brow, Eye, Lip }
+pub struct Lids { pub upper: f32, pub lower: f32 }
+
+/// Height of a brow above its rest, and how far its outer end drops.
+@derive(Copy)
+pub struct Brow { pub lift: f32 = 0.0, pub slant: f32 = 0.0 }
+
+/// `smile` curls the corners up, and down below 0. `skew` raises the right corner, `wide` is half
+/// the width and `open` parts the lips, from 0 to 1.
+@derive(Copy)
+pub struct Mouth { pub smile: f32 = 1.0, pub skew: f32 = 0.0, pub wide: f32 = 0.70, pub open: f32 = 0.0 }
+
+/// An expression. Pairs hold the left side first. `gaze` moves the eyes toward the character's
+/// left and up, from -1 to 1.
+@derive(Copy)
+pub struct Face { pub lids: [Lids; 2], pub brows: [Brow; 2], pub gaze: bloodshot.Point2, pub mouth: Mouth }
+
+/// Relaxed, with a smile that rides higher on the right.
+pub fn smirk() -> Face {
+    Face {
+        lids: [Lids { upper: 0.20, lower: 0.05 }, Lids { upper: 0.24, lower: 0.10 }]
+        brows: [Brow { lift: 0.05 }, Brow {}], gaze: pt(0.0, 0.0), mouth: Mouth { skew: 0.10 }
+    }
+}
+
+/// Puzzled: one brow up, eyes wide and the lips parted.
+pub fn puzzled() -> Face {
+    Face {
+        lids: [Lids { upper: 0.04, lower: 0.0 }, Lids { upper: 0.12, lower: 0.06 }]
+        brows: [Brow { lift: 0.26, slant: 0.06 }, Brow { lift: 0.02, slant: -0.10 }], gaze: pt(0.6, -0.5)
+        mouth: Mouth { smile: 0.10, skew: -0.05, wide: 0.42, open: 0.55 }
+    }
+}
+
+/// Absorbed in a screen.
+pub fn focused() -> Face {
+    Face {
+        lids: [Lids { upper: 0.36, lower: 0.14 }; 2], brows: [Brow { lift: -0.05, slant: -0.06 }; 2]
+        gaze: pt(0.0, -0.3), mouth: Mouth { smile: 0.35, wide: 0.55 }
+    }
+}
+
+/// Eye space: x away from the nose and y up from the middle of the eye, z above the skin.
+priv fn eye_space(p: bloodshot.V3) -> bloodshot.V3 { v(std.f32.abs(arc(p)) - 1.02, p.y + 0.10, skull(p)) }
+
+/// Heights that the edges of the lids reach in eye space.
+priv fn Lids.edges(l: Lids) -> bloodshot.Point2 { pt(mix(-0.46, 0.34, l.lower), mix(0.44, -0.32, l.upper)) }
+
+/// Lids as a thin shell of skin over the eye, cut along their edges.
+priv fn Face.with_lids(f: Face, skin: f32, p: bloodshot.V3) -> f32 {
+    if p.z < 1.2 || std.f32.abs(p.y + 0.10) > 0.8 { return skin }
+    let q = eye_space(p)
+    let edge = f.lids[if p.x > 0.0 { 0 } else { 1 }].edges()
+    let shell = blob(q, v(0.315, 0.455, 0.125), 2.1)
+    // The upper lid hangs a little lower at the outer corner.
+    let upper = bloodshot.sdf_smax_cubic(shell, edge.y - 0.12 * q.x - q.y, 0.05)
+    let lower = bloodshot.sdf_smax_cubic(shell, q.y - edge.x, 0.05)
+    bloodshot.sdf_smin_cubic(skin, std.f32.min(upper, lower), 0.05)
+}
+
+/// The line of the mouth: corner, middle and corner in surface space, `drop` below the lips.
+priv fn Mouth.line(m: Mouth, q: bloodshot.V3, drop: f32, girth: f32) -> f32 {
+    let corner = v(-m.wide, -1.82 + 0.26 * m.smile, 0.84 * girth)
+    stroke(v(q.x, q.y + m.skew * q.x, q.z), corner, v(0.0, -1.82 - 0.26 * m.smile - drop, girth), v(m.wide, corner.y, corner.z), 2.6)
+}
 
 @derive(Copy)
-priv struct Head { line: Hairline, part: Part, chest: bloodshot.Transform3D }
+priv enum Part { Skin, Hair, Brow, Eye, Glint, Lip, Gap }
+
+@derive(Copy)
+priv struct Head { line: Hairline, part: Part, face: Face, chest: bloodshot.Transform3D }
 
 impl bloodshot.SdfField for Head {
     fn dist(f: Head, p: bloodshot.V3) -> f32 {
+        let side = if p.x > 0.0 { 0u64 } else { 1u64 }
         match f.part {
-            .Skin => with_ear(bloodshot.sdf_smin_cubic(scalp(p, f.chest), nose(p), 0.07), p)
+            .Skin => f.face.with_lids(with_ear(bloodshot.sdf_smin_cubic(scalp(p, f.chest), nose(p), 0.07), p), p)
             .Hair => hair(f.line, p, f.chest)
             .Brow => {
-                let q = v(std.f32.abs(arc(p)), p.y, skull(p))
-                stroke(q, v(0.39, 0.45, 0.19), v(1.02, 0.71, 0.26), v(1.57, 0.47, 0.155), 1.25)
+                let b = f.face.brows[side]
+                let u = std.f32.abs(arc(p))
+                stroke(v(u, p.y - b.lift + b.slant * (u - 0.9), skull(p)), v(0.39, 0.45, 0.19), v(1.02, 0.71, 0.26), v(1.57, 0.47, 0.155), 1.25)
             }
-            .Eye => blob(v(std.f32.abs(arc(p)) - 1.02, p.y + 0.10, skull(p)), v(0.235, 0.375, 0.07), 2.0)
+            .Eye => {
+                let q = eye_space(p)
+                let out: f32 = if p.x > 0.0 { 1.0 } else { -1.0 }
+                blob(v(q.x - 0.07 * f.face.gaze.x * out, q.y - 0.06 * f.face.gaze.y, q.z), v(0.235, 0.375, 0.07), 2.0)
+            }
+            .Glint => {
+                // On the same side of both eyes, as one lamp would leave it, and under the lid.
+                let q = v(arc(p) - (if p.x > 0.0 { 1.02 } else { -1.02 }) - 0.07 * f.face.gaze.x, p.y + 0.10 - 0.06 * f.face.gaze.y, skull(p))
+                let spot = blob(v(q.x + 0.085, q.y - 0.135, q.z - 0.055), v(0.062, 0.078, 0.030), 2.0)
+                std.f32.max(spot, p.y + 0.10 - f.face.lids[side].edges().y + 0.02)
+            }
             .Lip => {
-                // A smirk: the smile rides higher on the character's right.
-                let u = arc(p)
-                stroke(v(u, p.y + 0.10 * u, skull(p)), v(-0.70, -1.56, 0.072), v(0.0, -2.08, 0.086), v(0.70, -1.56, 0.072), 2.6)
+                let q = v(arc(p), p.y, skull(p))
+                let m = f.face.mouth
+                std.f32.min(m.line(q, 0.0, 0.086), m.line(q, 0.62 * m.open, 0.086))
+            }
+            .Gap => {
+                let m = f.face.mouth
+                let q = v(arc(p), p.y + m.skew * arc(p), skull(p))
+                blob(v(q.x, q.y + 1.82 + 0.13 * m.smile + 0.155 * m.open, q.z), v(0.86 * m.wide, 0.16 * m.open + 0.02, 0.045), 2.0)
             }
         }
     }
@@ -400,20 +486,26 @@ pub struct Figure {
     priv hair: bloodshot.MeshId
     priv brow: bloodshot.MeshId
     priv eye: bloodshot.MeshId
+    priv glint: bloodshot.MeshId
     priv lip: bloodshot.MeshId
+    /// The dark between parted lips.
+    priv gap: Option<bloodshot.MeshId>
     priv fur: bloodshot.MeshId
     priv brow_fur: bloodshot.MeshId
 }
 
-/// The head on a neck that reaches down to `chest`, body space seen from the head.
-pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, chest: bloodshot.Transform3D) -> Figure needs { std.tasks.Tasks } fails { bloodshot.Error } {
+/// The head with the expression `face`, on a neck that reaches down to `chest`, body space seen
+/// from the head.
+pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, face: Face, chest: bloodshot.Transform3D) -> Figure needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let line = hairline()
     let cell: f32 = 0.016
-    let skin = mesh(Head { line, part: .Skin, chest }, v(-3.8, -5.95, -3.4), v(3.8, 4.1, 4.4), cell)?
-    let hair = steep_mesh(Head { line, part: .Hair, chest }, v(-3.3, -4.5, -3.4), v(3.3, 4.1, 3.5), cell, 3.0)?
-    let brow = steep_mesh(Head { line, part: .Brow, chest }, v(-3.2, -0.5, 0.0), v(3.2, 1.8, 3.5), cell, 3.0)?
-    let eye = steep_mesh(Head { line, part: .Eye, chest }, v(-3.2, -0.6, 0.0), v(3.2, 0.6, 3.5), 0.012, 3.0)?
-    let lip = steep_mesh(Head { line, part: .Lip, chest }, v(-3.2, -2.4, 0.0), v(3.2, -1.0, 3.5), 0.010, 3.0)?
+    let skin = mesh(Head { line, part: .Skin, face, chest }, v(-3.8, -5.95, -3.4), v(3.8, 4.1, 4.4), cell)?
+    let hair = steep_mesh(Head { line, part: .Hair, face, chest }, v(-3.3, -4.5, -3.4), v(3.3, 4.1, 3.5), cell, 3.0)?
+    let brow = steep_mesh(Head { line, part: .Brow, face, chest }, v(-3.2, -0.5, 0.0), v(3.2, 1.8, 3.5), cell, 3.0)?
+    let eye = steep_mesh(Head { line, part: .Eye, face, chest }, v(-3.2, -0.6, 0.0), v(3.2, 0.6, 3.5), 0.012, 3.0)?
+    let lip = steep_mesh(Head { line, part: .Lip, face, chest }, v(-3.2, -2.4, 0.0), v(3.2, -1.0, 3.5), 0.010, 3.0)?
+    let glint = steep_mesh(Head { line, part: .Glint, face, chest }, v(-1.6, -0.4, 1.8), v(1.6, 0.4, 3.2), 0.006, 3.0)?
+    let gap: Option<bloodshot.MeshId> = if face.mouth.open > 0.0 { .Some(g.add(steep_mesh(Head { line, part: .Gap, face, chest }, v(-1.0, -2.6, 1.8), v(1.0, -1.4, 3.4), 0.010, 3.0)?)) } else { .None }
     let locks = fur(hair, 9000.0, false, chest)?
     let brow_locks = fur(brow, 9000.0, true, chest)?
     let parts = spans(skin.positions.len())
@@ -422,7 +514,7 @@ pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, chest: bloodshot.Transform3D) 
     for part in painted { for p in part { tone.push(p) } }
     Figure {
         skin: g.painted_mesh(move skin, tone.view_of())?, hair: g.add(move hair), brow: g.add(move brow)
-        eye: g.add(move eye), lip: g.add(move lip), fur: g.groom(move locks)?, brow_fur: g.groom(move brow_locks)?
+        eye: g.add(move eye), glint: g.add(move glint), lip: g.add(move lip), gap, fur: g.groom(move locks)?, brow_fur: g.groom(move brow_locks)?
     }
 }
 
@@ -446,8 +538,10 @@ pub fn Figure.place(f: Figure, mut s: bloodshot.Scene3D, head: bloodshot.Transfo
     let strand = bloodshot.studio.finish(pass, bloodshot.Material3D { fiber: true, albedo: v(0.044, 0.026, 0.017), roughness: 0.7 })
     s.instance(f.fur, head, strand)
     s.instance(f.brow_fur, head, strand)
-    s.instance(f.eye, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.012, 0.010, 0.009), roughness: 0.7, specular_weight: 0.4 }))
+    s.instance(f.eye, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.012, 0.010, 0.009), roughness: 0.45, specular_weight: 0.5 }))
+    s.instance(f.glint, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.9, 0.86, 0.80), emission: v(0.55, 0.50, 0.44), roughness: 0.5 }))
     s.instance(f.lip, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.19, 0.030, 0.014), roughness: 0.6 }))
+    match f.gap { .Some(gap) => s.instance(gap, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.030, 0.008, 0.006), roughness: 0.8 })), .None => () }
 }
 
 /// Turned by `a` radians about +Y, so local +Z faces `(sin a, 0, cos a)`.

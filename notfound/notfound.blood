@@ -193,7 +193,7 @@ priv fn study() -> bloodshot.Scene<Search> needs { std.tasks.Tasks } fails { blo
     }
     let rig = Search {
         body, held
-        figure: bloodshot.figure.Figure.sculpt(mut g, body.chest_from_head())?
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.puzzled(), body.chest_from_head())?
         shirt: g.add(body.shirt_mesh(0.0, 0.045)?)
         collar: g.add(bloodshot.body.collar()?)
         arms: g.add(body.arms_mesh(0.04)?)

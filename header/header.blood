@@ -144,7 +144,7 @@ priv fn study() -> bloodshot.Scene<Night> needs { std.tasks.Tasks } fails { bloo
     let body = stance().solve()
     let rig = Night {
         body
-        figure: bloodshot.figure.Figure.sculpt(mut g, body.chest_from_head())?
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.focused(), body.chest_from_head())?
         shirt: g.add(body.shirt_mesh(-18.0, 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
         arms: g.add(body.arms_mesh(0.03)?)

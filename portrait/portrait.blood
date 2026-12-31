@@ -61,7 +61,7 @@ priv fn study() -> bloodshot.Scene<Bust> needs { std.tasks.Tasks } fails { blood
     let body = stance().solve()
     let rig = Bust {
         body
-        figure: bloodshot.figure.Figure.sculpt(mut g, body.chest_from_head())?
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.smirk(), body.chest_from_head())?
         // Cut below the frame.
         shirt: g.add(body.shirt_mesh(-8.0, 0.03)?)
         collar: g.add(bloodshot.body.collar()?)
