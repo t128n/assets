@@ -108,18 +108,23 @@ priv fn skull(p: bloodshot.V3) -> f32 {
     bloodshot.sdf_smin_cubic(cranium, jaw, 0.5)
 }
 
-/// Neck radius, and how far below the middle of the head it ends.
-@derive(Copy)
-priv struct Throat { girth: f32, reach: f32 }
-
-priv fn neck(p: bloodshot.V3, throat: Throat) -> f32 {
-    let r = throat.girth + 0.10 * step(-3.2, -4.6, p.y)
-    let side = std.f32.sqrt(p.x * p.x + (p.z + 0.05) * (p.z + 0.05)) - r
-    std.f32.max(side, std.f32.max(p.y + 1.0, -throat.reach - p.y))
+/// The neck joins the head to `chest`, body space seen from the head. When the head turns, the
+/// muscles at the side twist with it: each runs from behind the ear to the breastbone.
+priv fn neck(p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 {
+    if p.y > 0.6 { return p.y }
+    let column = bloodshot.body.limb(p, v(0.0, -1.2, -0.30), chest.point(v(0.0, -3.3, -0.25)), 1.58, 1.66)
+    let out = column
+    for side in [-1.0f32, 1.0f32] {
+        let strand = bloodshot.body.limb(p, v(1.85 * side, -1.35, -0.45), chest.point(v(0.50 * side, -3.6, 1.10)), 0.42, 0.34)
+        let nape = bloodshot.body.limb(p, v(0.62 * side, -1.0, -1.25), chest.point(v(0.95 * side, -3.6, -0.75)), 0.60, 0.72)
+        out = bloodshot.sdf_smin_cubic(out, std.f32.min(strand, nape), 0.30)
+    }
+    // It ends inside the shirt.
+    std.f32.max(out, -5.7 - p.y)
 }
 
 /// Skull and neck in one skin, the form the hair grows on.
-priv fn scalp(p: bloodshot.V3, throat: Throat) -> f32 { bloodshot.sdf_smin_cubic(skull(p), neck(p, throat), 0.30) }
+priv fn scalp(p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 { bloodshot.sdf_smin_cubic(skull(p), neck(p, chest), 0.30) }
 
 /// A blunt wedge: ridge, underside, two flanks and a front face.
 priv fn nose(p: bloodshot.V3) -> f32 {
@@ -218,8 +223,8 @@ priv const CROPPED: f32 = 0.70
 priv fn volume(length: f32) -> f32 { step(CROPPED, 1.0, length) }
 
 /// Pigment in [0, 1] of the cropped roots at a point on the skin.
-priv fn stubble(line: Hairline, p: bloodshot.V3, throat: Throat) -> f32 {
-    let top = crop(p) * step(0.03, 0.01, std.f32.abs(scalp(p, throat)))
+priv fn stubble(line: Hairline, p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 {
+    let top = crop(p) * step(0.03, 0.01, std.f32.abs(scalp(p, chest)))
     let low = beard(p) * step(0.03, 0.01, std.f32.abs(skull(p)))
     if top <= 0.0 && low <= 0.0 { return 0.0 }
     let u = std.f32.abs(arc(p))
@@ -239,8 +244,8 @@ priv fn lock(u: f32, y: f32, h: f32, centre: f32) -> f32 {
     blob(v(0.93 * du - 0.37 * dy, 0.37 * du + 0.93 * dy, h - 0.05), v(0.66, 0.36, 0.21), 2.2)
 }
 
-priv fn hair(line: Hairline, p: bloodshot.V3, throat: Throat) -> f32 {
-    let grown = scalp(p, throat)
+priv fn hair(line: Hairline, p: bloodshot.V3, chest: bloodshot.Transform3D) -> f32 {
+    let grown = scalp(p, chest)
     if grown > 0.9 { return grown - 0.5 }
     if grown < -0.9 { return -(grown + 0.3) }
     let u = arc(p)
@@ -264,13 +269,13 @@ priv fn hair(line: Hairline, p: bloodshot.V3, throat: Throat) -> f32 {
 priv enum Part { Skin, Hair, Brow, Eye, Lip }
 
 @derive(Copy)
-priv struct Head { line: Hairline, part: Part, throat: Throat }
+priv struct Head { line: Hairline, part: Part, chest: bloodshot.Transform3D }
 
 impl bloodshot.SdfField for Head {
     fn dist(f: Head, p: bloodshot.V3) -> f32 {
         match f.part {
-            .Skin => with_ear(bloodshot.sdf_smin_cubic(scalp(p, f.throat), nose(p), 0.07), p)
-            .Hair => hair(f.line, p, f.throat)
+            .Skin => with_ear(bloodshot.sdf_smin_cubic(scalp(p, f.chest), nose(p), 0.07), p)
+            .Hair => hair(f.line, p, f.chest)
             .Brow => {
                 let q = v(std.f32.abs(arc(p)), p.y, skull(p))
                 stroke(q, v(0.39, 0.45, 0.19), v(1.02, 0.71, 0.26), v(1.57, 0.47, 0.155), 1.25)
@@ -332,14 +337,14 @@ priv fn steep_mesh<F: bloodshot.SdfField + std.Copy>(field: F, lo: bloodshot.V3,
     m
 }
 
-priv fn skin_paint(line: Hairline, points: [bloodshot.V3], throat: Throat, span: Span) -> Vec<bloodshot.Paint3D> {
+priv fn skin_paint(line: Hairline, points: [bloodshot.V3], chest: bloodshot.Transform3D, span: Span) -> Vec<bloodshot.Paint3D> {
     // Square roots of the tints: the mix is then even to the eye.
     let shaved = v(0.20, 0.23, 0.29)
     let clean = v(1.0, 1.0, 1.0)
     let out = Vec.with_capacity<bloodshot.Paint3D>(span.to - span.from)
     for i in span.from..span.to {
         let p = points[i]
-        let t = clean.lerp(shaved, stubble(line, p, throat))
+        let t = clean.lerp(shaved, stubble(line, p, chest))
         out.push(bloodshot.Paint3D { tint: v(t.x * t.x, t.y * t.y, t.z * t.z), source: p })
     }
     out
@@ -358,7 +363,7 @@ priv fn comb(p: bloodshot.V3, n: bloodshot.V3, brows: bool) -> bloodshot.V3 {
 }
 
 /// Short fibres rooted on the outside of `m`, thinning out with the crop.
-priv fn fur(m: bloodshot.Mesh3D, per_unit: f32, brows: bool, throat: Throat) -> bloodshot.Groom3D fails { bloodshot.Error } {
+priv fn fur(m: bloodshot.Mesh3D, per_unit: f32, brows: bool, chest: bloodshot.Transform3D) -> bloodshot.Groom3D fails { bloodshot.Error } {
     let g = bloodshot.Groom3D { strand_dye: true }
     let zero = v(0.0, 0.0, 0.0)
     for t in 0..(m.indices.len() / 3) {
@@ -366,7 +371,7 @@ priv fn fur(m: bloodshot.Mesh3D, per_unit: f32, brows: bool, throat: Throat) -> 
         let a = m.positions[i]
         let b = m.positions[m.indices[3 * t + 1].to_u64()]
         let c = m.positions[m.indices[3 * t + 2].to_u64()]
-        if scalp(a, throat) < 0.0 { continue }
+        if scalp(a, chest) < 0.0 { continue }
         let length = if brows { 1.0 } else { volume(std.f32.max(crop(a), beard(a))) }
         let area = 0.5 * b.sub(a).cross(c.sub(a)).length()
         if hash01(t, 1u64) > area * per_unit * length { continue }
@@ -400,23 +405,19 @@ pub struct Figure {
     priv brow_fur: bloodshot.MeshId
 }
 
-/// Sturdy, but narrower than the head. It ends inside the collar, so it stays there when the
-/// head lifts.
-priv const THROAT: Throat = Throat { girth: 1.72, reach: 4.4 }
-
-pub fn Figure.sculpt(mut g: bloodshot.Geometry3D) -> Figure needs { std.tasks.Tasks } fails { bloodshot.Error } {
+/// The head on a neck that reaches down to `chest`, body space seen from the head.
+pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, chest: bloodshot.Transform3D) -> Figure needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let line = hairline()
-    let throat = THROAT
     let cell: f32 = 0.016
-    let skin = mesh(Head { line, part: .Skin, throat }, v(-3.8, -5.95, -3.4), v(3.8, 4.1, 4.4), cell)?
-    let hair = steep_mesh(Head { line, part: .Hair, throat }, v(-3.3, -4.5, -3.4), v(3.3, 4.1, 3.5), cell, 3.0)?
-    let brow = steep_mesh(Head { line, part: .Brow, throat }, v(-3.2, -0.5, 0.0), v(3.2, 1.8, 3.5), cell, 3.0)?
-    let eye = steep_mesh(Head { line, part: .Eye, throat }, v(-3.2, -0.6, 0.0), v(3.2, 0.6, 3.5), 0.012, 3.0)?
-    let lip = steep_mesh(Head { line, part: .Lip, throat }, v(-3.2, -2.4, 0.0), v(3.2, -1.0, 3.5), 0.010, 3.0)?
-    let locks = fur(hair, 9000.0, false, throat)?
-    let brow_locks = fur(brow, 9000.0, true, throat)?
+    let skin = mesh(Head { line, part: .Skin, chest }, v(-3.8, -5.95, -3.4), v(3.8, 4.1, 4.4), cell)?
+    let hair = steep_mesh(Head { line, part: .Hair, chest }, v(-3.3, -4.5, -3.4), v(3.3, 4.1, 3.5), cell, 3.0)?
+    let brow = steep_mesh(Head { line, part: .Brow, chest }, v(-3.2, -0.5, 0.0), v(3.2, 1.8, 3.5), cell, 3.0)?
+    let eye = steep_mesh(Head { line, part: .Eye, chest }, v(-3.2, -0.6, 0.0), v(3.2, 0.6, 3.5), 0.012, 3.0)?
+    let lip = steep_mesh(Head { line, part: .Lip, chest }, v(-3.2, -2.4, 0.0), v(3.2, -1.0, 3.5), 0.010, 3.0)?
+    let locks = fur(hair, 9000.0, false, chest)?
+    let brow_locks = fur(brow, 9000.0, true, chest)?
     let parts = spans(skin.positions.len())
-    let painted = std.tasks.par_map(parts.view_of()) { s => skin_paint(line, skin.positions, throat, s) }
+    let painted = std.tasks.par_map(parts.view_of()) { s => skin_paint(line, skin.positions, chest, s) }
     let tone = Vec.with_capacity<bloodshot.Paint3D>(skin.positions.len())
     for part in painted { for p in part { tone.push(p) } }
     Figure {

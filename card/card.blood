@@ -26,7 +26,7 @@ priv fn stance() -> bloodshot.body.Stance {
         elbow: v(-1.0, -0.8, -0.2), curl: 0.18
     }
     bloodshot.body.Stance {
-        spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.30, tilt: 0.03 })
+        pelvis: bloodshot.body.Turn { pitch: -0.12 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.43, tilt: 0.03 })
         neck: bloodshot.body.Turn { pitch: -0.10, tilt: 0.03, yaw: 0.12 }, head: bloodshot.body.Turn { pitch: -0.06, tilt: 0.04, yaw: 0.14 }
         arms: [left, right], rest: bloodshot.desk.TOP
     }
@@ -106,7 +106,7 @@ priv fn study() -> bloodshot.Scene<Evening> needs { std.tasks.Tasks } fails { bl
     let body = stance().solve()
     let rig = Evening {
         body
-        figure: bloodshot.figure.Figure.sculpt(mut g)?
+        figure: bloodshot.figure.Figure.sculpt(mut g, body.chest_from_head())?
         shirt: g.add(body.shirt_mesh(-14.0, 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
         arms: g.add(body.arms_mesh(0.03)?)

@@ -29,7 +29,9 @@ priv const SPINE: [bloodshot.V3; 4] = [
 priv const NECK: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -2.7, z: -0.2 }
 priv const SKULL: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: -0.4, z: -0.3 }
 /// Head centre above body space. The neck is short, so the head sits close to the shoulders.
-pub const HEAD_Y: f32 = 1.30
+priv const HEAD_Y: f32 = 1.30
+/// Body space seen from a head that looks straight ahead.
+pub const UPRIGHT: bloodshot.Transform3D = bloodshot.Transform3D { origin: bloodshot.V3 { x: 0.0, y: -HEAD_Y, z: 0.0 } }
 /// The left side; the right one mirrors it.
 priv const COLLARBONE: bloodshot.V3 = bloodshot.V3 { x: 0.7, y: -3.5, z: 0.6 }
 priv const SHOULDER: bloodshot.V3 = bloodshot.V3 { x: 4.35, y: -4.35, z: -0.1 }
@@ -214,6 +216,12 @@ pub fn Stance.solve(s: Stance) -> Skeleton {
     Skeleton { trunk, chest: frame, head: skull.compose(bloodshot.Transform3D.at(v(0.0, HEAD_Y, 0.0))), arms, legs }
 }
 
+/// Body space seen from the head, which shapes the neck between them.
+pub fn Skeleton.chest_from_head(s: Skeleton) -> bloodshot.Transform3D {
+    let turn = bloodshot.Transform3D { origin: v(0.0, 0.0, 0.0), ..s.head }
+    bloodshot.Transform3D { x: local(turn, s.chest.x), y: local(turn, s.chest.y), z: local(turn, s.chest.z), origin: local(s.head, s.chest.origin) }
+}
+
 /// `p` in body space, with the bend of the spine taken out.
 priv fn Skeleton.straightened(s: Skeleton, p: bloodshot.V3) -> bloodshot.V3 {
     let rigid = [v(0.0, 0.0, 0.0); 5]
@@ -270,8 +278,9 @@ priv fn finger(p: bloodshot.V3, root: bloodshot.V3, bend: bloodshot.V3, long: f3
     let a = root.add(v(0.0, -std.f32.sin(bend.x), std.f32.cos(bend.x)).mul(0.78 * long))
     let b = a.add(v(0.0, -std.f32.sin(bend.y), std.f32.cos(bend.y)).mul(0.56 * long))
     let c = b.add(v(0.0, -std.f32.sin(bend.z), std.f32.cos(bend.z)).mul(0.40 * long))
-    let near = bloodshot.sdf_smin_cubic(limb(p, root, a, 0.235, 0.215), limb(p, a, b, 0.215, 0.20), 0.05)
-    bloodshot.sdf_smin_cubic(near, limb(p, b, c, 0.20, 0.175), 0.05)
+    let near = bloodshot.sdf_smin_cubic(limb(p, root, a, 0.235, 0.205), limb(p, a, b, 0.21, 0.19), 0.05)
+    let knuckles = std.f32.min(p.sub(root.add(v(0.0, 0.05, 0.0))).length() - 0.26, p.sub(a).length() - 0.232)
+    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(near, limb(p, b, c, 0.195, 0.17), 0.05), knuckles, 0.08)
 }
 
 /// A flat palm that narrows to the wrist, four fingers of uneven length and an angled thumb.
@@ -297,15 +306,63 @@ priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
     bloodshot.sdf_smin_cubic(out, digit, 0.24)
 }
 
-/// Bare arm in one smooth taper, from inside the sleeve to the fingertips.
+/// Distance to a limb whose section is an ellipse: `wide` along the unit vector `across`, `deep`
+/// along the axis at right angles. Radii follow the height `t` along the limb.
+priv fn flat_limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, across: bloodshot.V3, wide: f32, deep: f32, t: f32) -> f32 {
+    let axis = b.sub(a).unit()
+    let q = p.sub(a)
+    let side = across.sub(axis.mul(across.dot(axis))).unit()
+    let x = q.dot(side) / wide
+    let y = q.dot(axis.cross(side)) / deep
+    let k = std.f32.sqrt(x * x + y * y) + 0.0001
+    let round = (k - 1.0) * k / std.f32.sqrt(x * x / (wide * wide) + y * y / (deep * deep) + 0.0001)
+    let over = q.dot(axis) - t * b.sub(a).length()
+    let core = std.f32.max(round + deep, 0.0)
+    std.f32.sqrt(core * core + over * over) - deep
+}
+
+/// How far a joint is bent, from 0 to 1, and the soft blend on its inside: the flesh of the two
+/// bones meets in a crease that sharpens as the joint closes, while the outside stays round.
+priv fn Bones.bent(b: Bones) -> f32 { bloodshot.figure.step(0.2, 2.2, b.flex) }
+priv fn Bones.blend(b: Bones, p: bloodshot.V3, open: f32) -> f32 {
+    let inside = bloodshot.figure.step(0.0, -0.6, p.sub(b.joint).dot(b.out))
+    open * (1.0 - 0.85 * inside * b.bent())
+}
+
+/// Bare arm from inside the sleeve to the fingertips. The biceps swells as the elbow closes, the
+/// point of the elbow stands out, and the forearm turns flat toward a narrow wrist.
 priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
     let b = a.bones
     let far = std.f32.min(limb(p, b.root, b.joint, 1.6, 1.6), limb(p, b.joint, a.hand.point(v(0.0, 0.0, 1.0)), 2.2, 2.2))
     if far > 0.6 { return far }
-    let upper = limb(p, b.root.lerp(b.joint, 0.35), b.joint, 1.28, 0.95)
-    let belly = b.joint.lerp(b.end, 0.32)
-    let fore = bloodshot.sdf_smin_cubic(limb(p, b.joint, belly, 0.93, 0.99), limb(p, belly, b.end, 0.99, 0.62), 0.15)
-    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(upper, fore, 0.3), hand(local(a.hand, p), a.side, a.curl), 0.40)
+    let bent = b.bent()
+    let up = b.joint.sub(b.root).unit()
+    let down = b.end.sub(b.joint).unit()
+    let hinge = b.out.cross(up).unit()
+    // The side of the upper arm that the forearm folds toward.
+    let front = hinge.cross(up).mul(if hinge.cross(up).dot(b.out) > 0.0 { -1.0 } else { 1.0 })
+
+    let bone = limb(p, b.root.lerp(b.joint, 0.3), b.joint, 1.18, 0.86)
+    let biceps = limb(p, b.root.lerp(b.joint, 0.38).add(front.mul(0.30)), b.root.lerp(b.joint, 0.70).add(front.mul(0.22 + 0.10 * bent)), 0.98, 0.76 + 0.10 * bent)
+    let triceps = limb(p, b.root.lerp(b.joint, 0.35).sub(front.mul(0.28)), b.root.lerp(b.joint, 0.72).sub(front.mul(0.18)), 0.98, 0.74)
+    let upper = bloodshot.sdf_smin_cubic(bone, std.f32.min(biceps, triceps), 0.35)
+
+    let t = ui.clamp01(p.sub(b.joint).dot(down) / FOREARM)
+    let turn = if hinge.dot(a.hand.x) < 0.0 { a.hand.x.mul(-1.0) } else { a.hand.x }
+    let across = hinge.lerp(turn, bloodshot.figure.step(0.15, 0.95, t))
+    let belly = bloodshot.figure.step(0.0, 0.26, t) * bloodshot.figure.step(0.80, 0.26, t)
+    let wide = bloodshot.figure.mix(0.88, 0.66, bloodshot.figure.step(0.2, 1.0, t)) + 0.22 * belly
+    let deep = bloodshot.figure.mix(0.84, 0.47, bloodshot.figure.step(0.2, 1.0, t)) + 0.17 * belly
+    let fore = flat_limb(p, b.joint, b.end, across, wide, deep, t)
+
+    let elbow = b.joint.add(b.out.mul(0.34 + 0.24 * bent))
+    let point = limb(p, elbow, elbow.lerp(b.joint.lerp(b.end, 0.45), 0.7), 0.54, 0.40)
+    let sides = limb(p, b.joint.sub(hinge.mul(0.36)), b.joint.add(hinge.mul(0.36)), 0.62, 0.62)
+    let whole = bloodshot.sdf_smin_cubic(upper, fore, b.blend(p, 0.40))
+    let joint = bloodshot.sdf_smin_cubic(whole, std.f32.min(point, sides), 0.30)
+    // The end of the ulna, on the back of the wrist by the little finger.
+    let knob = p.sub(b.end.add(a.hand.y.mul(0.24)).sub(a.hand.x.mul(0.44 * a.side)).sub(down.mul(0.12))).length() - 0.25
+    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(joint, knob, 0.22), hand(local(a.hand, p), a.side, a.curl), 0.34)
 }
 
 @derive(Copy)
@@ -314,23 +371,36 @@ impl bloodshot.SdfField for Arms {
     fn dist(f: Arms, p: bloodshot.V3) -> f32 { std.f32.min(arm(f.body.arms[0], p), arm(f.body.arms[1], p)) }
 }
 
-/// Trousers from the belt to the ankles.
+/// Trousers from the belt to the ankles. The seat stays full, the kneecap shows when the knee
+/// bends and the calf sits high on the shin.
 @derive(Copy)
 priv struct Trousers { body: Skeleton }
 impl bloodshot.SdfField for Trousers {
     fn dist(f: Trousers, p: bloodshot.V3) -> f32 {
-        let seat = bloodshot.figure.blob(local(f.body.trunk[0], p).sub(v(0.0, -13.4, -0.8)), v(3.6, 2.4, 2.6), 2.3)
+        let q = local(f.body.trunk[0], p)
+        let m = v(std.f32.abs(q.x), q.y, q.z)
+        let belt = bloodshot.figure.blob(q.sub(v(0.0, -13.1, -0.6)), v(3.75, 2.0, 2.70), 2.3)
+        let cheek = bloodshot.figure.blob(m.sub(v(1.60, -14.5, -1.60)), v(1.95, 1.75, 1.70), 2.1)
+        let seat = bloodshot.sdf_smin_cubic(belt, cheek, 0.8)
         let out: f32 = 1.0e9
         for l in f.body.legs {
             let b = l.bones
-            let leg = bloodshot.sdf_smin_cubic(limb(p, b.root, b.joint, 1.95, 1.50), limb(p, b.joint, b.end, 1.45, 1.00), 0.5)
-            out = std.f32.min(out, leg)
+            let bent = b.bent()
+            let down = b.end.sub(b.joint).unit()
+            let thigh = limb(p, b.root, b.joint, 2.02, 1.36)
+            let calf = limb(p, b.joint.lerp(b.end, 0.16).sub(b.out.mul(0.30)), b.joint.lerp(b.end, 0.48).sub(b.out.mul(0.22)), 1.08, 0.98)
+            let shin = bloodshot.sdf_smin_cubic(limb(p, b.joint, b.end, 1.30, 0.98), calf, 0.5)
+            let cap = p.sub(b.joint.add(b.out.mul(0.30 + 0.25 * bent))).length() - 1.12
+            // The hem hangs a little loose and ends above the shoe.
+            let cuff = limb(p, b.joint.lerp(b.end, 0.86), b.end, 1.04, 1.12)
+            let leg = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(thigh, bloodshot.sdf_smin_cubic(shin, cuff, 0.3), b.blend(p, 0.6)), cap, 0.45)
+            out = std.f32.min(out, bloodshot.sdf_smax_cubic(leg, p.sub(b.end).dot(down) - 0.05, 0.14))
         }
-        bloodshot.sdf_smin_cubic(seat, out, 0.8)
+        bloodshot.sdf_smin_cubic(seat, out, 0.7)
     }
 }
 
-/// Shoes from the ankle to the toes.
+/// Plain shoes: a rounded upper on a flat sole.
 @derive(Copy)
 priv struct Shoes { body: Skeleton }
 impl bloodshot.SdfField for Shoes {
@@ -338,9 +408,12 @@ impl bloodshot.SdfField for Shoes {
         let out: f32 = 1.0e9
         for l in f.body.legs {
             let b = l.bones
-            let heel = b.end.add(b.end.sub(b.joint).unit().mul(0.75))
-            let toe = heel.add(l.toes.mul(2.1))
-            out = std.f32.min(out, bloodshot.sdf_smin_cubic(limb(p, b.end, heel, 1.05, 1.0), limb(p, heel, toe, 1.0, 0.92), 0.4))
+            // Foot space: +Z to the toes, +Y to the instep.
+            let q = local(hand_at(b.end, l.toes, b.out.sub(b.end.sub(b.joint).unit())), p)
+            let ankle = limb(q, v(0.0, 0.30, 0.0), v(0.0, -0.45, -0.20), 0.88, 0.96)
+            let toes = bloodshot.figure.blob(v(q.x, q.y + 0.85, q.z - 1.45), v(1.02, 0.72, 1.45), 2.2)
+            let shape = bloodshot.sdf_smin_cubic(ankle, toes, 0.7)
+            out = std.f32.min(out, bloodshot.sdf_smax_cubic(shape, -1.35 - q.y, 0.35))
         }
         out
     }
@@ -352,26 +425,37 @@ priv fn neckline(q: bloodshot.V3) -> f32 { q.y + 2.20 + 0.34 * std.f32.max(-2.4,
 /// Height of the shirt's hem in body space, just below the belt.
 priv const HEM: f32 = -14.0
 
-/// T-shirt on a broad build: full chest and middle, a slope from the neck to round shoulders,
-/// and fitted sleeves.
+/// T-shirt on a broad build: full chest and belly, trapezius muscles that slope from the neck to
+/// the shoulders, and fitted sleeves over round deltoids.
 @derive(Copy)
 priv struct Shirt { body: Skeleton, floor: f32 }
 impl bloodshot.SdfField for Shirt {
     fn dist(f: Shirt, p: bloodshot.V3) -> f32 {
         let q = f.body.straightened(p)
-        let ribs = bloodshot.figure.blob(q.sub(v(0.0, -6.7, 0.25)), v(4.45, 4.0, 3.05), 2.4)
-        let waist = bloodshot.figure.blob(q.sub(v(0.0, -12.6, -0.45)), v(4.55, 5.4, 3.45), 2.4)
-        let trunk = bloodshot.sdf_smin_cubic(ribs, waist, 1.8)
+        // Mirrored with a round fold, so no seam runs down the middle.
+        let m = v(std.f32.sqrt(q.x * q.x + 0.4), q.y, q.z)
+        let ribs = bloodshot.figure.blob(q.sub(v(0.0, -6.9, 0.10)), v(4.35, 3.9, 2.95), 2.4)
+        let chest = bloodshot.figure.blob(m.sub(v(1.45, -6.0, 1.45)), v(2.55, 1.95, 1.60), 2.2)
+        let blade = bloodshot.figure.blob(m.sub(v(1.75, -5.7, -1.50)), v(2.00, 2.20, 1.25), 2.2)
+        let belly = bloodshot.figure.blob(q.sub(v(0.0, -11.0, 0.35)), v(4.35, 4.3, 3.35), 2.3)
+        let waist = bloodshot.figure.blob(q.sub(v(0.0, -13.2, -0.55)), v(4.40, 3.6, 3.30), 2.5)
+        let trunk = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(ribs, std.f32.min(chest, blade), 1.2), bloodshot.sdf_smin_cubic(belly, waist, 1.0), 1.6)
+        let c = f.body.chest
+        trunk = bloodshot.sdf_smin_cubic(trunk, limb(p, c.point(v(0.0, -3.95, 0.0)), c.point(v(0.0, -3.25, -0.70)), 2.42, 2.02), 0.8)
         for a in f.body.arms {
-            let slope = limb(p, f.body.chest.point(v(0.0, -3.35, 0.0)), a.bones.root, 2.35, 1.60)
-            trunk = bloodshot.sdf_smin_cubic(trunk, slope, 0.9)
+            let trapezius = limb(p, c.point(v(-0.95 * a.side, -3.25, -0.35)), a.bones.root.add(c.x.mul(0.35 * a.side)), 1.78, 1.58)
+            trunk = bloodshot.sdf_smin_cubic(trunk, trapezius, 1.0)
         }
-        let out = bloodshot.sdf_smax_cubic(bloodshot.sdf_smax_cubic(trunk, neckline(local(f.body.chest, p)), 0.15), HEM - q.y, 0.30)
+        let out = bloodshot.sdf_smax_cubic(bloodshot.sdf_smax_cubic(trunk, neckline(local(c, p)), 0.15), HEM - q.y, 0.30)
         for a in f.body.arms {
             let b = a.bones
             let hem = b.root.lerp(b.joint, 0.66)
-            let sleeve = bloodshot.sdf_smax_cubic(limb(p, b.root, b.joint, 1.70, 1.46), p.sub(hem).dot(b.joint.sub(b.root).unit()), 0.16)
-            out = bloodshot.sdf_smin_cubic(out, sleeve, 0.8)
+            let down = b.joint.sub(b.root).unit()
+            // The deltoid caps the shoulder on the outside and runs into the upper arm.
+            let cap = b.root.sub(c.x.mul(0.12 * a.side)).sub(c.y.mul(0.12))
+            let deltoid = limb(p, cap, b.root.lerp(b.joint, 0.45), 1.62, 1.32)
+            let sleeve = bloodshot.sdf_smax_cubic(limb(p, b.root, b.joint, 1.52, 1.50), p.sub(hem).dot(down), 0.16)
+            out = bloodshot.sdf_smin_cubic(out, bloodshot.sdf_smin_cubic(sleeve, deltoid, 0.4), 0.7)
         }
         bloodshot.sdf_smax_cubic(out, f.floor - p.y, 0.3)
     }
