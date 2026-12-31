@@ -1,0 +1,186 @@
+/// Not found. The 404 page: the character crawls under the desk with a torch and searches the
+/// wrong side, while the missing page lies in the dark on the other.
+///
+/// Room space: the floor is y = 0 and the camera looks along -Z.
+namespace bloodshot.notfound
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+priv const WIDTH_PX: u32 = 1600u32
+priv const HEIGHT_PX: u32 = 1000u32
+/// Height of the desk's underside.
+priv const UNDER: f32 = 17.6
+
+// ── Pose ────────────────────────────────────────────────────────────────────
+
+/// On hands and knees. `body` maps the space of the hips to the room; the pose is in that space.
+@derive(Copy)
+priv struct Crawl { body: bloodshot.Transform3D, pose: bloodshot.body.Pose, torch: bloodshot.Transform3D }
+
+priv fn crawling() -> Crawl {
+    // The back bends in the middle: hips up behind, chest lifted off the floor.
+    let waist = v(0.0, -7.0, 0.0)
+    let arch = bloodshot.Transform3D.at(waist).pitch(-0.60).compose(bloodshot.Transform3D.at(waist.mul(-1.0)))
+    let lean = bloodshot.figure.turned(0.22, v(0.0, 0.0, 0.0)).pitch(1.30)
+    let body = bloodshot.Transform3D { x: lean.x, y: lean.y, z: lean.z, origin: v(-1.5, 10.8, 0.0).sub(lean.point(arch.origin)) }
+    let chest = body.compose(arch)
+    // The left hand holds the torch out, the right one props the chest up.
+    let beam = v(1.0, -0.22, 0.62)
+    let left = bloodshot.body.Arm {
+        shoulder: chest.point(bloodshot.body.shoulder(1.0)), elbow: v(5.6, 3.6, -1.0)
+        hand: bloodshot.body.hand_at(v(7.4, 5.2, 4.0), v(0.35, 0.1, 1.0), v(1.0, 0.5, -0.35)), thumb: -1.0, curl: 0.75
+    }
+    let right = bloodshot.body.Arm {
+        shoulder: chest.point(bloodshot.body.shoulder(-1.0)), elbow: v(-6.6, 5.0, -3.4)
+        hand: bloodshot.body.hand_at(v(-6.4, 0.5, 1.6), v(-0.15, 0.0, 1.0), v(0.0, 1.0, 0.0)), thumb: 1.0, curl: 0.0
+    }
+    Crawl {
+        body
+        pose: bloodshot.body.Pose { chest: arch, head: bloodshot.body.nod(chest, -0.08, -0.44, 0.30), arms: [left.within(body), right.within(body)] }
+        torch: bloodshot.body.hand_at(left.hand.point(v(0.0, -0.92, 0.75)), beam, v(0.0, 1.0, 0.0))
+    }
+}
+
+// ── Fields ──────────────────────────────────────────────────────────────────
+
+@derive(Copy)
+priv enum Form { Torch, Sheet, Lines, Legs }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        match f {
+            // Barrel along +Z with a wider head.
+            .Torch => {
+                let r = std.f32.sqrt(p.x * p.x + p.y * p.y)
+                let barrel = bloodshot.sdf_smax_cubic(r - 0.55, std.f32.abs(p.z) - 2.1, 0.2)
+                let flare = 0.62 + 0.55 * bloodshot.figure.step(1.5, 2.5, p.z)
+                let head = bloodshot.sdf_smax_cubic((r - flare) * 0.8, std.f32.abs(p.z - 2.5) - 0.95, 0.15)
+                let bowl = bloodshot.sdf_smax_cubic(r - 0.92, 3.1 - p.z, 0.05)
+                bloodshot.sdf_smax_cubic(bloodshot.sdf_smin_cubic(barrel, head, 0.15), -bowl, 0.08)
+            }
+            // A page with a curled corner, facing +Z.
+            .Sheet => {
+                let curl = 0.10 * std.f32.pow(std.f32.max(p.x + p.y - 1.4, 0.0), 2.0)
+                bloodshot.sdf_round_box(v(p.x, p.y, p.z - curl), v(2.1, 2.8, 0.10), 0.09) * 0.7
+            }
+            .Lines => {
+                let best: f32 = 1.0e9
+                for i in 0..4 {
+                    let y = 0.9 - 0.85 * i.to_f32()
+                    let end: f32 = if i == 3 { 0.1 } else { 1.3 }
+                    best = std.f32.min(best, bloodshot.body.limb(p, v(-1.3, y, 0.0), v(end, y, 0.0), 0.17, 0.17))
+                }
+                best
+            }
+            // Thighs and shins behind the chest, in body space.
+            .Legs => {
+                let q = v(std.f32.abs(p.x), p.y, p.z)
+                let hip = v(2.2, -15.5, -0.6)
+                let knee = v(2.7, -14.8, 3.0)
+                bloodshot.sdf_smin_cubic(bloodshot.body.limb(q, hip, knee, 2.2, 1.6), bloodshot.body.limb(q, knee, v(2.7, -23.0, 3.2), 1.5, 1.2), 0.4)
+            }
+        }
+    }
+}
+
+// ── Set ─────────────────────────────────────────────────────────────────────
+
+@derive(Copy)
+priv struct Search {
+    crawl: Crawl
+    figure: bloodshot.figure.Figure
+    shirt: bloodshot.MeshId
+    collar: bloodshot.MeshId
+    arms: bloodshot.MeshId
+    legs: bloodshot.MeshId
+    headset: bloodshot.MeshId
+    torch: bloodshot.MeshId
+    lens: bloodshot.MeshId
+    top: bloodshot.MeshId
+    post: bloodshot.MeshId
+    ground: bloodshot.MeshId
+    sheet: bloodshot.MeshId
+    lines: bloodshot.MeshId
+    panel: bloodshot.MeshId
+}
+
+impl bloodshot.Painter for Search {
+    fn draw(n: Search, _sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("Not found", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
+        let eye = v(0.0, 11.0, 68.0)
+        let target = v(0.0, 8.6, 0.0)
+        stage.scene3d.begin(
+            bloodshot.Camera3D { eye, target, focus_distance: eye.sub(target).length(), fov_y_deg: 21.0 }
+            bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(17u64), environment: v(0.0080, 0.0076, 0.0076)
+                air: bloodshot.Air3D { sigma_s: 0.0060, g: 0.25, distance: 120.0, steps: 48u32 } }
+        )
+        let body = n.crawl.body
+        let head = n.crawl.pose.head
+        n.figure.place(mut stage.scene3d, head, .Beauty)
+        stage.scene3d.instance(n.headset, head, bloodshot.body.headset_material())
+        stage.scene3d.instance(n.shirt, body, bloodshot.body.shirt_material())
+        stage.scene3d.instance(n.collar, bloodshot.body.nod(body.compose(n.crawl.pose.chest), 0.0, -0.20, 0.0).compose(bloodshot.Transform3D.at(v(0.0, -bloodshot.body.HEAD_Y, 0.0))), bloodshot.body.shirt_material())
+        stage.scene3d.instance(n.arms, body, bloodshot.figure.skin_material())
+        stage.scene3d.instance(n.legs, body, bloodshot.desk.matte(v(0.030, 0.022, 0.018)))
+        stage.scene3d.instance(n.torch, n.crawl.torch, bloodshot.desk.matte(bloodshot.desk.RUST))
+        stage.scene3d.instance(n.lens, n.crawl.torch.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 2.75))), bloodshot.desk.glow(v(7.0, 3.8, 1.5)))
+
+        let wood = v(0.075, 0.032, 0.014)
+        stage.scene3d.instance(n.top, bloodshot.Transform3D.at(v(0.0, UNDER + 0.5, 0.0)), bloodshot.desk.matte(wood))
+        for x in [-17.0f32, 17.0f32] {
+            for z in [-6.5f32, 6.5f32] { stage.scene3d.instance(n.post, bloodshot.Transform3D.at(v(x, UNDER * 0.5, z)), bloodshot.desk.matte(wood)) }
+        }
+        stage.scene3d.instance(n.ground, bloodshot.Transform3D.at(v(0.0, -0.5, 0.0)), bloodshot.desk.matte(v(0.030, 0.017, 0.010)))
+        // The page leans on the front left leg, behind the character's back.
+        let page = bloodshot.figure.turned(0.35, v(-13.6, 2.75, 7.4)).pitch(-0.22)
+        stage.scene3d.instance(n.sheet, page, bloodshot.desk.matte(bloodshot.desk.CREAM))
+        stage.scene3d.instance(n.lines, page.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.08))), bloodshot.desk.matte(bloodshot.desk.RUST))
+
+        let face = head.point(v(0.0, 0.0, 0.0))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(9.0, 9.0, 34.0), face, 9.0, v(1.7, 1.15, 0.76))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(-30.0, 11.0, -16.0), face, 8.0, v(8.0, 3.2, 0.85))
+        bloodshot.figure.light(mut stage.scene3d, n.panel, v(26.0, 12.0, -18.0), face, 8.0, v(7.0, 2.8, 0.75))
+        let from = n.crawl.torch.point(v(0.0, 0.0, 3.6))
+        let beam = bloodshot.Spot3D { center: from, aim: from.add(n.crawl.torch.z.mul(14.0)), width: 0.9, height: 0.9, inner_deg: 10.0, outer_deg: 20.0 }
+        stage.scene3d.spot(n.panel, beam.irradiance_at_aim(v(22.0, 11.0, 4.2)))
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade { bloom_threshold: 1.1, bloom_intensity: 0.05, bloom_radius_px: 26.0, star_intensity: 0.0 })
+    }
+}
+
+priv fn study() -> bloodshot.Scene<Search> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let crawl = crawling()
+    let pose = crawl.pose
+    let rig = Search {
+        crawl
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED)?
+        shirt: g.add(bloodshot.figure.mesh(bloodshot.body.Shirt { pose }, v(-9.5, -19.6, -8.5), v(9.5, 1.0, 8.0), 0.05)?)
+        collar: g.add(bloodshot.body.collar()?)
+        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-10.0, -14.0, -9.0), v(12.0, 7.0, 14.0), 0.04)?)
+        legs: g.add(bloodshot.figure.mesh(Form.Legs, v(-5.4, -24.6, -4.0), v(5.4, -11.0, 6.0), 0.07)?)
+        headset: g.add(bloodshot.body.headset()?)
+        torch: g.add(bloodshot.figure.mesh(Form.Torch, v(-1.4, -1.4, -2.3), v(1.4, 1.4, 3.7), 0.03)?)
+        lens: g.add(bloodshot.Mesh3D.sphere(0.72, 4))
+        top: g.add(bloodshot.desk.slab(v(20.5, 0.5, 8.5), 0.3, 0.08)?)
+        post: g.add(bloodshot.desk.slab(v(0.8, UNDER * 0.5, 0.8), 0.3, 0.06)?)
+        ground: g.add(bloodshot.studio.floor()?)
+        sheet: g.add(bloodshot.figure.mesh(Form.Sheet, v(-2.3, -3.0, -0.3), v(2.3, 3.0, 1.6), 0.03)?)
+        lines: g.add(bloodshot.figure.mesh(Form.Lines, v(-1.6, -2.0, -0.3), v(1.6, 1.3, 0.3), 0.025)?)
+        panel: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Search")
+    seq.seek(bloodshot.ms(1000))
+    bloodshot.Scene<Search> {
+        title: "Not found", duration_ns: bloodshot.ms(1000), rig, geometry: move g, audio: []
+        spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(WIDTH_PX), bloodshot.EvenPx(HEIGHT_PX))
+        tl: seq.compile_timeline()?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

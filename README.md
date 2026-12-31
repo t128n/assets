@@ -6,6 +6,14 @@
 |---|---|---|
 | Portrait | <img src="portrait/portrait.png" width="240" alt="Bearded character bust in a black shirt"> | [portrait.blood](portrait/portrait.blood) |
 | X header, 3000×1000 | <img src="header/header.png" width="480" alt="The character from behind, coding at a desk at night while clay shapes drift out of the monitor"> | [header.blood](header/header.blood) |
+| Link preview, 1200×630 | <img src="card/card.png" width="360" alt="The character typing on a laptop beside the name Torben Haack"> | [card.blood](card/card.blood) |
+| 404 page, 1600×1000 | <img src="notfound/notfound.png" width="360" alt="The character under a desk with a torch, looking away from the missing page"> | [notfound.blood](notfound/notfound.blood) |
+| Avatar, with a full turn | <img src="avatar/avatar.png" width="160" alt="The character leaning on a ledge with a mug"> | [avatar.blood](avatar/avatar.blood) |
+| Favicon | <img src="favicon/favicon.png" width="96" alt="The character's head from the front"> | [favicon.blood](favicon/favicon.blood) |
+| packy | <img src="packy/packy.png" width="120" alt="Parcel with an unplugged cable"> | [packy.blood](packy/packy.blood) |
+| opencode-shelves | <img src="shelves/shelves.png" width="120" alt="Shelf of message cards"> | [shelves.blood](shelves/shelves.blood) |
+| opencode-concise | <img src="concise/concise.png" width="120" alt="Speech bubble in a clamp"> | [concise.blood](concise/concise.blood) |
+| torbit | <img src="torbit/torbit.png" width="120" alt="Ringed planet with a window in orbit"> | [torbit.blood](torbit/torbit.blood) |
 
 ![Portrait from the front, three-quarter, side and back](portrait/turnaround.png)
 
@@ -20,6 +28,17 @@ Needs an Apple Silicon Mac with macOS 15 or later and the Xcode Command Line Too
 ```
 
 The first run downloads a pinned Bloodshot version and its toolchain into `.bloodshot/`.
+
+## Website
+
+`web/` holds the files a site embeds. After changing an asset, export them again:
+
+```sh
+./scripts/spin.sh   # the avatar's full turn, writes avatar/avatar-spin.webp
+./scripts/web.sh    # icons, favicon, link preview and 404 image, writes web/
+```
+
+`spin.sh` needs libwebp (`brew install webp`). Frame 0 of `avatar-spin.webp` matches `avatar.webp`, so a page can swap them on hover.
 
 ## Check
 
@@ -36,3 +55,5 @@ git config core.hooksPath .githooks # once per clone: check affected assets befo
 
 Create `<name>/<name>.blood` with `namespace bloodshot.<name>`, then run `./scripts/render.sh <name>`.
 The character lives in [shared/figure.blood](shared/figure.blood); use `bloodshot.figure` to place them in a new scene.
+Their body is in [shared/body.blood](shared/body.blood), desk props and colours in [shared/desk.blood](shared/desk.blood).
+For an object on a transparent background, build a `bloodshot.studio.Model`; [torbit.blood](torbit/torbit.blood) is a short example.

@@ -1,0 +1,70 @@
+/// Packy. A sealed parcel with its cable unplugged: npm packages for offline machines.
+namespace bloodshot.packy
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+priv const KRAFT: bloodshot.V3 = bloodshot.V3 { x: 0.72, y: 0.25, z: 0.065 }
+
+/// Cable from the back of the parcel round its left side to the plug, lying on the floor.
+priv const CABLE: [bloodshot.V3; 5] = [
+    bloodshot.V3 { x: 3.0, y: 0.9, z: 0.6 }, bloodshot.V3 { x: 6.6, y: 0.9, z: 0.4 }, bloodshot.V3 { x: 6.4, y: 0.32, z: 5.6 }
+    bloodshot.V3 { x: 3.0, y: 0.32, z: 6.2 }, bloodshot.V3 { x: 1.1, y: 0.62, z: 5.6 }
+]
+
+@derive(Copy)
+priv enum Form { Cable, Plug, Prongs }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        match f {
+            .Cable => {
+                // Quartic Bezier through the five control points.
+                let best: f32 = 1.0e9
+                let from = CABLE[0]
+                for i in 1..33 {
+                    let t = i.to_f32() / 32.0
+                    let s = 1.0 - t
+                    let to = CABLE[0].mul(s * s * s * s).add(CABLE[1].mul(4.0 * s * s * s * t)).add(CABLE[2].mul(6.0 * s * s * t * t))
+                        .add(CABLE[3].mul(4.0 * s * t * t * t)).add(CABLE[4].mul(t * t * t * t))
+                    best = std.f32.min(best, bloodshot.body.limb(p, from, to, 0.30, 0.30))
+                    from = to
+                }
+                best
+            }
+            // Plug space: +Z points out of the prongs.
+            .Plug => {
+                let body = bloodshot.sdf_round_box(p, v(0.98, 0.66, 0.85), 0.34)
+                let neck = bloodshot.body.limb(p, v(0.0, 0.0, -0.8), v(0.0, 0.0, -1.5), 0.50, 0.38)
+                bloodshot.sdf_smin_cubic(body, neck, 0.25)
+            }
+            .Prongs => bloodshot.sdf_round_box(v(std.f32.abs(p.x) - 0.46, p.y, p.z - 1.35), v(0.15, 0.30, 0.72), 0.13)
+        }
+    }
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let box = g.add(bloodshot.desk.slab(v(3.7, 2.8, 3.1), 0.35, 0.05)?)
+    let tape = g.add(bloodshot.desk.slab(v(0.72, 2.86, 3.16), 0.36, 0.04)?)
+    let label = g.add(bloodshot.desk.slab(v(0.95, 0.62, 0.06), 0.06, 0.03)?)
+    let cable = g.add(bloodshot.figure.mesh(Form.Cable, v(0.6, -0.2, -0.4), v(7.0, 1.5, 6.6), 0.03)?)
+    let plug = g.add(bloodshot.figure.mesh(Form.Plug, v(-1.2, -0.9, -2.0), v(1.2, 0.9, 1.1), 0.025)?)
+    let prongs = g.add(bloodshot.figure.mesh(Form.Prongs, v(-0.8, -0.5, 0.4), v(0.8, 0.5, 2.3), 0.02)?)
+    let at = bloodshot.figure.turned(-1.75, v(-0.1, 0.68, 5.45))
+    let middle = bloodshot.Transform3D.at(v(0.0, 2.8, 0.0))
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: box, at: middle, albedo: KRAFT })
+    parts.push(bloodshot.studio.Part { mesh: tape, at: middle, albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: label, at: bloodshot.Transform3D.at(v(2.2, 4.3, 3.12)), albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: cable, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.COAL })
+    parts.push(bloodshot.studio.Part { mesh: plug, at, albedo: bloodshot.desk.COAL })
+    parts.push(bloodshot.studio.Part { mesh: prongs, at, albedo: bloodshot.desk.CREAM })
+    bloodshot.studio.film("Packy", bloodshot.studio.Model { parts: move parts, middle: v(0.4, 2.3, 0.0), units: 13.0, yaw: -0.5 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}
