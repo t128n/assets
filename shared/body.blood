@@ -45,7 +45,8 @@ pub const PALM: f32 = 0.95
 pub const THIGH: f32 = 6.2
 pub const SHIN: f32 = 6.0
 
-/// Joint limits in radians. An elbow or knee bends by at most `FOLD`.
+/// Joint limits in radians. A pose that asks for more stops there. An elbow or knee bends by at
+/// most `FOLD`.
 priv const SPINE_LIMIT: Turn = Turn { pitch: 0.40, tilt: 0.22, yaw: 0.25 }
 priv const NECK_LIMIT: Turn = Turn { pitch: 0.60, tilt: 0.40, yaw: 0.70 }
 priv const FOLD: f32 = 2.5
@@ -102,7 +103,7 @@ pub struct Leg { pub bones: Bones, pub toes: bloodshot.V3 }
 @derive(Copy)
 pub struct Skeleton {
     /// Height of the surface under the body, which flattens what rests on it.
-    pub rest: f32
+    priv rest: f32
     /// How far the spine bends forward in all.
     priv bow: f32
     /// Body space on each part of the trunk, from the pelvis to the chest.
@@ -341,7 +342,7 @@ priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
     let down = b.end.sub(b.joint).unit()
     let hinge = b.out.cross(up).unit()
     // The side of the upper arm that the forearm folds toward.
-    let front = hinge.cross(up).mul(if hinge.cross(up).dot(b.out) > 0.0 { -1.0 } else { 1.0 })
+    let front = hinge.cross(up)
 
     let bone = limb(p, b.root.lerp(b.joint, 0.3), b.joint, 1.18, 0.86)
     let biceps = limb(p, b.root.lerp(b.joint, 0.38).add(front.mul(0.30)), b.root.lerp(b.joint, 0.70).add(front.mul(0.22 + 0.10 * bent)), 0.98, 0.76 + 0.10 * bent)
@@ -556,7 +557,10 @@ pub fn collar() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.
     bloodshot.figure.mesh(Collar {}, v(-2.6, -4.2, -2.6), v(2.6, -0.6, 2.6), 0.02)?
 }
 
-/// The black shirt in daylight, light enough to show its form.
+/// Black cloth, light enough to show its form.
 pub fn shirt_material() -> bloodshot.Material3D {
-    bloodshot.Material3D { albedo: v(0.017, 0.0175, 0.020), ..bloodshot.figure.cloth_material() }
+    bloodshot.Material3D {
+        albedo: v(0.017, 0.0175, 0.020), roughness: 0.6, specular_weight: 0.2
+        weather: bloodshot.Weathering { micro_bump: 0.05, scale: 40.0 }
+    }
 }

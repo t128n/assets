@@ -611,13 +611,6 @@ pub fn skin_material() -> bloodshot.Material3D {
     bloodshot.Material3D { albedo: v(0.95, 0.31, 0.108), roughness: 0.62, specular_weight: 0.5, subsurface_radius: v(0.22, 0.075, 0.035) }
 }
 
-pub fn cloth_material() -> bloodshot.Material3D {
-    bloodshot.Material3D {
-        albedo: v(0.0082, 0.0088, 0.0105), roughness: 0.6, specular_weight: 0.2
-        weather: bloodshot.Weathering { micro_bump: 0.05, scale: 40.0 }
-    }
-}
-
 /// Place the head as `pass` sees it. `head` maps head space to the world.
 pub fn Figure.place(f: Figure, mut s: bloodshot.Scene3D, head: bloodshot.Transform3D, pass: bloodshot.studio.Pass) {
     s.instance(f.skin, head, bloodshot.studio.finish(pass, skin_material()))
