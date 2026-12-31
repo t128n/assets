@@ -17,6 +17,13 @@ if [[ ${#names[@]} == 0 ]]; then
   done
 fi
 
+# Check several assets side by side; each one runs this script for itself.
+JOBS=3
+if [[ ${#names[@]} -gt 1 ]]; then
+  printf '%s\n' "${names[@]}" | xargs -P "$JOBS" -n 1 "$0"
+  exit
+fi
+
 failed=0
 fail() { echo "FAIL $1" >&2; failed=1; }
 

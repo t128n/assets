@@ -1,0 +1,100 @@
+/// Studio. Daylight cutouts for light pages: small clay objects on a transparent background.
+///
+/// The engine traces 3D onto an opaque background, so every view is shot three times and
+/// `scripts/cutout.sh` joins them: the beauty, a matte (black clay before the same sky) and the
+/// soft shadow on a white floor lit by a white sky alone. The passes follow each other on the
+/// timeline: `views` frames of beauty, then of matte, then of shadow.
+namespace bloodshot.studio
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+@derive(Copy)
+pub enum Pass { Beauty, Matte, Shadow }
+
+pub fn pass_at(frame: u64, views: u64) -> Pass {
+    if frame < views { .Beauty } else if frame < 2 * views { .Matte } else { .Shadow }
+}
+
+/// `m` as the pass sees it.
+pub fn finish(pass: Pass, move m: bloodshot.Material3D) -> bloodshot.Material3D {
+    match pass {
+        .Beauty => m
+        .Matte => bloodshot.Material3D { albedo: v(0.0, 0.0, 0.0), roughness: 1.0, specular_weight: 0.0 }
+        .Shadow => bloodshot.Material3D { albedo: v(0.2, 0.2, 0.2), roughness: 1.0, specular_weight: 0.0, camera_visible: false }
+    }
+}
+
+/// Open the scene on a square frame `units` tall around `target`, seen from `pitch` radians above.
+pub fn begin(mut stage: bloodshot.Stage, pass: Pass, target: bloodshot.V3, units: f32, pitch: f32) {
+    let far: f32 = 60.0
+    let eye = target.add(v(0.0, std.f32.sin(pitch), std.f32.cos(pitch)).mul(far))
+    // The matte shares the sky of the beauty, so the tone curve mixes their edges alike.
+    let sky = match pass { .Shadow => v(1.0, 1.0, 1.0), _ => v(0.44, 0.39, 0.35) }
+    stage.scene3d.begin(
+        bloodshot.Camera3D { eye, target, focus_distance: far, fov_y_deg: 2.0 * std.f32.atan2(units * 0.5, far) * 180.0 / std.f32.PI }
+        bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(5u64), environment: sky }
+    )
+}
+
+/// Soft warm key from the upper left and an orange rim from behind on the right, or the shadow floor.
+pub fn light(mut stage: bloodshot.Stage, pass: Pass, panel: bloodshot.MeshId, floor: bloodshot.MeshId, aim: bloodshot.V3) {
+    match pass {
+        .Beauty => {
+            bloodshot.figure.light(mut stage.scene3d, panel, aim.add(v(-13.0, 17.0, 19.0)), aim, 9.0, v(3.6, 3.0, 2.45))
+            bloodshot.figure.light(mut stage.scene3d, panel, aim.add(v(17.0, 7.0, -13.0)), aim, 8.0, v(5.5, 2.4, 0.75))
+        }
+        .Matte => ()
+        .Shadow => stage.scene3d.instance(floor, bloodshot.Transform3D.at(v(0.0, -0.5, 0.0)), bloodshot.Material3D { albedo: v(0.8, 0.8, 0.8), roughness: 1.0, specular_weight: 0.0 })
+    }
+    stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {})
+}
+
+/// The floor's top lies on y = 0 once placed by `light`.
+pub fn floor() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    bloodshot.desk.slab(v(150.0, 0.5, 150.0), 0.1, 2.5)?
+}
+
+// ── Models ──────────────────────────────────────────────────────────────────
+
+@derive(Copy)
+pub struct Part { pub mesh: bloodshot.MeshId, pub at: bloodshot.Transform3D, pub albedo: bloodshot.V3 }
+
+/// A clay object made of plain parts, standing on y = 0.
+pub struct Model {
+    pub parts: Vec<Part>
+    /// Middle of the frame.
+    pub middle: bloodshot.V3
+    /// Scene units across the frame.
+    pub units: f32
+    /// Turn of the whole object toward the camera's right.
+    pub yaw: f32
+}
+
+pub struct Shoot { priv model: Model, priv panel: bloodshot.MeshId, priv floor: bloodshot.MeshId }
+
+priv const MODEL_PX: u32 = 768u32
+
+impl bloodshot.Painter for Shoot {
+    fn draw(s: Shoot, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("Model", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
+        let pass = pass_at(sample.frame, 1)
+        let m = s.model
+        begin(mut stage, pass, m.middle, m.units, 0.36)
+        let turn = bloodshot.figure.turned(m.yaw, v(0.0, 0.0, 0.0))
+        for p in m.parts { stage.scene3d.instance(p.mesh, turn.compose(p.at), finish(pass, bloodshot.desk.matte(p.albedo))) }
+        light(mut stage, pass, s.panel, s.floor, m.middle)
+    }
+}
+
+/// The three passes of `model`, one frame each.
+pub fn film(title: str, move model: Model, move g: bloodshot.Geometry3D) -> bloodshot.Scene<Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let rig = Shoot { model: move model, panel: g.add(bloodshot.Mesh3D.panel()), floor: g.add(floor()?) }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Passes")
+    seq.seek(bloodshot.ms(50))
+    bloodshot.Scene<Shoot> {
+        title: title.clone(), duration_ns: bloodshot.ms(50), rig: move rig, geometry: move g, audio: []
+        spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(MODEL_PX), bloodshot.EvenPx(MODEL_PX))
+        tl: seq.compile_timeline()?
+    }
+}

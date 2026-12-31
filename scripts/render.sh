@@ -40,10 +40,26 @@ if [[ "$(git -C "$engine" rev-parse -q --verify HEAD || true)" != "$BLOODSHOT_SH
 fi
 
 mkdir -p "$engine/src/examples/studies"
-cp "$root"/shared/*.blood "$source" "$engine/src/examples/studies/"
+# Swap files in whole and only when they changed, so renders can run side by side.
+for file in "$root"/shared/*.blood "$source"; do
+  copy="$engine/src/examples/studies/$(basename "$file")"
+  cmp -s "$file" "$copy" || { cp "$file" "$copy.$$" && mv "$copy.$$" "$copy"; }
+done
 
 cd "$engine"
-./scripts/bloodshot setup
+# Setup refuses to run twice at once, so side-by-side renders take turns.
+lockf -k .setup.lock ./scripts/bloodshot setup
 ./scripts/bloodshot build "$name"
 
-BLOODSHOT_DENOISE="${BLOODSHOT_DENOISE:-oidn}" "./target/$name" --still "$out" --at "f$frame"
+export BLOODSHOT_DENOISE="${BLOODSHOT_DENOISE:-oidn}"
+if grep -q 'bloodshot\.studio\.\(pass_at\|film\)' "$source"; then
+  # A cutout: join its beauty, matte and shadow passes.
+  views="$(sed -n 's/^priv const VIEWS: u64 = \([0-9]*\)$/\1/p' "$source")"
+  views="${views:-1}"
+  passes="$(mktemp -d)"
+  trap 'rm -rf "$passes"' EXIT
+  "./target/$name" --stills "$passes/shots" --at "f$frame,f$((frame + views)),f$((frame + 2 * views))"
+  "$root/scripts/cutout.sh" "$passes/shots/f$frame.png" "$passes/shots/f$((frame + views)).png" "$passes/shots/f$((frame + 2 * views)).png" "$out"
+else
+  "./target/$name" --still "$out" --at "f$frame"
+fi

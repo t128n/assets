@@ -1,0 +1,166 @@
+/// Desk. The furniture of the night scenes, and the palette they share.
+///
+/// Everything stands in desk space: the origin is on the seated character's neck axis, +Z is
+/// the way they face, +X is their left and +Y is up.
+namespace bloodshot.desk
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+pub const TOP: f32 = -10.6
+
+// ── Fields ──────────────────────────────────────────────────────────────────
+
+@derive(Copy)
+pub enum Prop { Chair, Lamp, Mug, Keys }
+
+impl bloodshot.SdfField for Prop {
+    fn dist(f: Prop, p: bloodshot.V3) -> f32 {
+        match f {
+            .Chair => {
+                let bend = 0.035 * p.x * p.x
+                bloodshot.sdf_round_box(v(p.x, p.y + 12.6, p.z + 4.5 - bend), v(4.6, 4.2, 0.55), 0.5)
+            }
+            .Lamp => {
+                let base = bloodshot.sdf_cylinder(p, v(0.0, 0.0, 0.0), v(0.0, 0.35, 0.0), 1.6) - 0.12
+                let low = bloodshot.body.limb(p, v(0.0, 0.3, 0.0), v(-2.2, 6.2, 0.0), 0.17, 0.17)
+                let high = bloodshot.body.limb(p, v(-2.2, 6.2, 0.0), v(1.6, 10.6, 0.0), 0.17, 0.17)
+                let joint = p.sub(v(-2.2, 6.2, 0.0)).length() - 0.38
+                // Shade: a hollow cone that opens down and inward.
+                let axis = v(0.50, -0.866, 0.0)
+                let q = p.sub(v(1.6, 10.7, 0.0))
+                let along = q.dot(axis)
+                let out = q.sub(axis.mul(along)).length()
+                let wall = std.f32.abs(out - 0.55 - 0.62 * along) * 0.85 - 0.10
+                let shade = bloodshot.sdf_smax_cubic(wall, std.f32.abs(along - 1.1) - 1.3, 0.12)
+                let cap = q.length() - 0.55
+                std.f32.min(std.f32.min(std.f32.min(base, low), std.f32.min(high, joint)), std.f32.min(shade, cap))
+            }
+            .Mug => {
+                let r = std.f32.sqrt(p.x * p.x + p.z * p.z)
+                let wall = bloodshot.sdf_smax_cubic(std.f32.abs(r - 0.95) - 0.12, std.f32.abs(p.y - 1.1) - 1.1, 0.12)
+                let floor = std.f32.max(r - 0.95, std.f32.abs(p.y - 0.2) - 0.2)
+                let q = v(p.x - 1.15, p.y - 1.1, p.z)
+                let ring = std.f32.sqrt(q.x * q.x + q.y * q.y) - 0.62
+                let handle = std.f32.max(std.f32.sqrt(ring * ring + q.z * q.z) - 0.17, 0.98 - r)
+                std.f32.min(bloodshot.sdf_smin_cubic(wall, handle, 0.1), floor)
+            }
+            .Keys => {
+                // Keycaps in rows, on y = 0.
+                let q = bloodshot.sdf_repeat(v(p.x, 0.0, p.z), v(0.72, 0.0, 0.72))
+                let cap = bloodshot.sdf_round_box(v(q.x, p.y, q.z), v(0.30, 0.16, 0.30), 0.08)
+                std.f32.max(cap, std.f32.max(std.f32.abs(p.x) - 4.68, std.f32.abs(p.z) - 1.80))
+            }
+        }
+    }
+}
+
+/// Rounded box centred on the origin.
+@derive(Copy)
+priv struct Slab { half: bloodshot.V3, round: f32 }
+impl bloodshot.SdfField for Slab {
+    fn dist(s: Slab, p: bloodshot.V3) -> f32 { bloodshot.sdf_round_box(p, s.half, s.round) }
+}
+
+pub fn slab(half: bloodshot.V3, round: f32, cell: f32) -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let pad = v(cell, cell, cell).mul(2.0)
+    bloodshot.figure.mesh(Slab { half, round }, half.add(pad).mul(-1.0), half.add(pad), cell)?
+}
+
+/// Lines of code as glowing pills in one of three tones. Text starts at +X, the reader's left.
+@derive(Copy)
+priv struct Code { tone: u64 }
+priv const LINES: u64 = 11
+priv const LINE_GAP: f32 = 0.74
+
+impl bloodshot.SdfField for Code {
+    fn dist(c: Code, p: bloodshot.V3) -> f32 {
+        let best: f32 = 1.0e9
+        for row in 0..LINES {
+            let y = 3.70 - LINE_GAP * row.to_f32()
+            if std.f32.abs(p.y - y) > LINE_GAP { continue }
+            let depth = [0u64, 1u64, 2u64, 2u64, 3u64, 2u64, 1u64, 0u64, 0u64, 1u64, 1u64][row]
+            let x = 7.4 - 0.95 * depth.to_f32()
+            let words = 2 + (bloodshot.figure.hash01(row, 5u64) * 2.99).to_u64()
+            for w in 0..words {
+                let long = 0.7 + 2.3 * bloodshot.figure.hash01(row * 7 + w, 9u64)
+                let tone = (bloodshot.figure.hash01(row * 7 + w, 11u64) * 2.99).to_u64()
+                if tone == c.tone { best = std.f32.min(best, bloodshot.body.limb(p, v(x, y, 0.0), v(x - long, y, 0.0), 0.17, 0.17)) }
+                x -= long + 0.62
+            }
+        }
+        best
+    }
+}
+
+// ── Set ─────────────────────────────────────────────────────────────────────
+
+pub fn matte(albedo: bloodshot.V3) -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo, roughness: 0.6, specular_weight: 0.5 }
+}
+
+pub fn glow(radiance: bloodshot.V3) -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo: v(0.0, 0.0, 0.0), emission: radiance, roughness: 0.6 }
+}
+
+pub const ORANGE: bloodshot.V3 = bloodshot.V3 { x: 0.80, y: 0.20, z: 0.035 }
+pub const CREAM: bloodshot.V3 = bloodshot.V3 { x: 0.86, y: 0.58, z: 0.34 }
+pub const RUST: bloodshot.V3 = bloodshot.V3 { x: 0.34, y: 0.050, z: 0.022 }
+pub const COAL: bloodshot.V3 = bloodshot.V3 { x: 0.016, y: 0.015, z: 0.016 }
+
+/// Centre of the monitor in desk space.
+pub const SCREEN: bloodshot.V3 = bloodshot.V3 { x: 1.0, y: -3.6, z: 15.0 }
+
+@derive(Copy)
+pub struct Desk {
+    top: bloodshot.MeshId
+    board: bloodshot.MeshId
+    keys: bloodshot.MeshId
+    bezel: bloodshot.MeshId
+    glass: bloodshot.MeshId
+    stand: bloodshot.MeshId
+    code: [bloodshot.MeshId; 3]
+    lamp: bloodshot.MeshId
+    mug: bloodshot.MeshId
+    bulb: bloodshot.MeshId
+}
+
+pub fn Desk.place(d: Desk, mut s: bloodshot.Scene3D, room: bloodshot.Transform3D) {
+    s.instance(d.top, room.compose(bloodshot.Transform3D.at(v(-6.5, TOP - 0.4, 12.0))), matte(v(0.060, 0.026, 0.012)))
+    s.instance(d.board, room.compose(bloodshot.Transform3D.at(v(0.0, TOP + 0.18, 9.0))), matte(COAL))
+    s.instance(d.keys, room.compose(bloodshot.Transform3D.at(v(0.0, TOP + 0.42, 9.0))), matte(v(0.10, 0.085, 0.075)))
+    let screen = room.compose(bloodshot.Transform3D.at(SCREEN))
+    s.instance(d.bezel, screen, matte(COAL))
+    s.instance(d.glass, screen.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -0.36))), glow(v(0.030, 0.018, 0.012)))
+    let tones = [v(2.6, 0.95, 0.20), v(1.9, 1.35, 0.80), v(0.95, 0.20, 0.07)]
+    for i in 0..3 { s.instance(d.code[i], screen.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -0.44))), glow(tones[i])) }
+    s.instance(d.stand, room.compose(bloodshot.Transform3D.at(v(SCREEN.x, -9.4, 15.6))), matte(COAL))
+    s.instance(d.mug, room.compose(bloodshot.figure.turned(0.4, v(8.2, TOP, 9.2))), matte(CREAM))
+    let lamp = room.compose(bloodshot.figure.turned(0.5, v(-31.0, TOP, 8.0)))
+    s.instance(d.lamp, lamp, matte(ORANGE))
+    s.instance(d.bulb, lamp.compose(bloodshot.Transform3D.at(v(2.2, 9.65, 0.0))), glow(v(7.0, 3.4, 1.2)))
+}
+
+pub fn lamp() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    bloodshot.figure.mesh(Prop.Lamp, v(-3.2, -0.3, -2.8), v(5.0, 11.8, 2.8), 0.035)?
+}
+
+pub fn mug() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    bloodshot.figure.mesh(Prop.Mug, v(-1.3, -0.2, -1.3), v(2.2, 2.4, 1.3), 0.025)?
+}
+
+pub fn Desk.build(mut g: bloodshot.Geometry3D) -> Desk needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let code = [bloodshot.MeshId { index: 0u32 }; 3]
+    for i in 0..3 { code[i] = g.add(bloodshot.figure.mesh(Code { tone: i }, v(-8.0, -4.4, -0.3), v(8.0, 4.4, 0.3), 0.03)?) }
+    Desk {
+        top: g.add(slab(v(28.5, 0.4, 7.5), 0.3, 0.08)?)
+        board: g.add(slab(v(4.95, 0.18, 2.05), 0.16, 0.04)?)
+        keys: g.add(bloodshot.figure.mesh(Prop.Keys, v(-4.8, -0.3, -1.9), v(4.8, 0.3, 1.9), 0.03)?)
+        bezel: g.add(slab(v(8.7, 5.0, 0.36), 0.34, 0.05)?)
+        glass: g.add(slab(v(8.35, 4.65, 0.05), 0.05, 0.03)?)
+        stand: g.add(slab(v(1.0, 1.6, 0.3), 0.25, 0.05)?)
+        code
+        lamp: g.add(lamp()?)
+        mug: g.add(mug()?)
+        bulb: g.add(bloodshot.Mesh3D.sphere(0.62, 4))
+    }
+}

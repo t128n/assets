@@ -9,6 +9,11 @@ What the engine does that its signatures don't show. The pinned version is in [s
 - In `Air3D` haze, only `spot` and `haze_light` show by default. Area lights leave the air dark.
 - `environment` is also the background colour. To brighten the scene and keep the background black, add lights.
 
+## Transparency
+
+- `--transparent` keeps alpha for 2D only; a 3D scene comes out opaque. `shared/studio.blood` shoots a beauty, a matte and a shadow pass, and `scripts/cutout.sh` joins them.
+- The matte must share the sky of the beauty. Otherwise the tone curve bends their edges differently and leaves a dark outline.
+
 ## Transforms
 
 - `Transform3D.pitch(a)` with a positive `a` tips +Y toward +Z. For the character, that is a forward lean.
