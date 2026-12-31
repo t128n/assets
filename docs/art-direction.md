@@ -27,7 +27,7 @@ These are the defaults for the character in every scene. [avatar.png](../avatar/
 - **Hands:** small and simple, with short, thick fingers.
 - **Edges of the shirt:** thick and round, with a rolled collar and rolled sleeve hems.
 - **Head:** the head, hair, beard and face are settled. Change them only when asked for that exact part.
-- **One body:** sizes and bone lengths live in `shared/body.blood`. A scene sets the pose, never the body. The header is the one exception and still draws its own older body.
+- **One body:** sizes and bone lengths live in `shared/body.blood`. A scene sets the pose, never the body. Two scenes still draw their own older body: the header and the portrait.
 
 The way the body is built follows the figure on [joshwcomeau.com](https://www.joshwcomeau.com/). Borrow only the construction. The face, the proportions and the palette are our own.
 
