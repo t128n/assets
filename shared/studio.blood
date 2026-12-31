@@ -15,6 +15,9 @@ pub fn pass_at(frame: u64, views: u64) -> Pass {
     if frame < views { .Beauty } else if frame < 2 * views { .Matte } else { .Shadow }
 }
 
+/// Sky behind and around the beauty and the matte.
+pub const SKY: bloodshot.V3 = bloodshot.V3 { x: 0.44, y: 0.39, z: 0.35 }
+
 /// `m` as the pass sees it.
 pub fn finish(pass: Pass, move m: bloodshot.Material3D) -> bloodshot.Material3D {
     match pass {
@@ -29,7 +32,7 @@ pub fn begin(mut stage: bloodshot.Stage, pass: Pass, target: bloodshot.V3, units
     let far: f32 = 60.0
     let eye = target.add(v(0.0, std.f32.sin(pitch), std.f32.cos(pitch)).mul(far))
     // The matte shares the sky of the beauty, so the tone curve mixes their edges alike.
-    let sky = match pass { .Shadow => v(1.0, 1.0, 1.0), _ => v(0.44, 0.39, 0.35) }
+    let sky = match pass { .Shadow => v(1.0, 1.0, 1.0), _ => SKY }
     stage.scene3d.begin(
         bloodshot.Camera3D { eye, target, focus_distance: far, fov_y_deg: 2.0 * std.f32.atan2(units * 0.5, far) * 180.0 / std.f32.PI }
         bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(5u64), environment: sky }
