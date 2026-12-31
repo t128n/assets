@@ -9,14 +9,29 @@ priv const SIZE_PX: u32 = 1254u32
 priv const FRAME_UNITS: f32 = 12.54
 priv const CAMERA_Z: f32 = 40.0
 priv const TURN_MS: u64 = 4000
-priv const NECK_X: f32 = -0.27
-priv const HEAD_YAW: f32 = 0.56
+priv const NECK_X: f32 = -0.05
 priv const BODY_YAW: f32 = 0.24
+/// The head turns further than the body.
+priv const HEAD_YAW: f32 = 0.32
+/// Moves the neck onto the axis of the turntable and the face to the middle of the frame.
+priv const CENTRE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.17, z: 1.2 }
+
+/// An arm that hangs at the side. Only its sleeve shows.
+priv fn hanging(chest: bloodshot.Transform3D, side: f32) -> bloodshot.body.Arm fails { bloodshot.Error } {
+    let hand = bloodshot.body.hand_at(v(5.0 * side, -15.6, 0.6), v(0.0, -1.0, 0.1), v(side, 0.0, 0.0))
+    bloodshot.body.Arm.reach(chest, bloodshot.body.shoulder(side), v(5.0 * side, -10.0, -1.0), hand, 0.2)?
+}
+
+priv fn upright() -> bloodshot.body.Pose fails { bloodshot.Error } {
+    let chest = bloodshot.body.bent(0.0, 0.0)
+    bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.0, 0.0, HEAD_YAW), arms: [hanging(chest, 1.0)?, hanging(chest, -1.0)?] }
+}
 
 @derive(Copy)
 priv struct Bust {
+    pose: bloodshot.body.Pose
     figure: bloodshot.figure.Figure
-    torso: bloodshot.MeshId
+    shirt: bloodshot.MeshId
     collar: bloodshot.MeshId
     panel: bloodshot.MeshId
 }
@@ -30,10 +45,11 @@ impl bloodshot.Painter for Bust {
             bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(7u64), environment: v(0.0080, 0.0076, 0.0076) }
         )
         let turn = 2.0 * std.f32.PI * bloodshot.secs(sample.t_ns) / bloodshot.secs(bloodshot.ms(TURN_MS))
-        b.figure.place(mut stage.scene3d, bloodshot.figure.turned(HEAD_YAW + turn, v(NECK_X, bloodshot.figure.HEAD_Y, 0.0)), .Beauty)
-        let body = bloodshot.figure.turned(BODY_YAW + turn, v(NECK_X, 0.0, 0.0))
-        stage.scene3d.instance(b.torso, body, bloodshot.figure.cloth_material())
-        stage.scene3d.instance(b.collar, body, bloodshot.figure.cloth_material())
+        let body = bloodshot.figure.turned(BODY_YAW + turn, v(NECK_X, 0.0, 0.0)).compose(bloodshot.Transform3D.at(CENTRE))
+        let head = body.compose(b.pose.head)
+        b.figure.place(mut stage.scene3d, head, .Beauty)
+        stage.scene3d.instance(b.shirt, body, bloodshot.figure.cloth_material())
+        stage.scene3d.instance(b.collar, body.compose(b.pose.chest), bloodshot.figure.cloth_material())
         // Key, warm side fill, two rims.
         let aim = v(0.0, 0.6, 0.0)
         bloodshot.figure.light(mut stage.scene3d, b.panel, v(-1.0, 5.2, 20.0), aim, 9.0, v(4.9, 3.5, 2.45))
@@ -46,10 +62,15 @@ impl bloodshot.Painter for Bust {
 
 priv fn study() -> bloodshot.Scene<Bust> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let figure = bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.STOCKY)?
-    let torso = bloodshot.figure.mesh(bloodshot.figure.Cloth.Torso, v(-6.0, -7.5, -4.6), v(6.0, -1.0, 4.4), 0.03)?
-    let collar = bloodshot.figure.mesh(bloodshot.figure.Cloth.Collar, v(-3.0, -5.6, -3.0), v(3.0, -0.8, 3.0), 0.016)?
-    let rig = Bust { figure, torso: g.add(move torso), collar: g.add(move collar), panel: g.add(bloodshot.Mesh3D.panel()) }
+    let pose = upright()?
+    let bust = bloodshot.body.Bust { shirt: bloodshot.body.Shirt { pose }, floor: -7.6 }
+    let rig = Bust {
+        pose
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED, false)?
+        shirt: g.add(bloodshot.figure.mesh(bust, v(-7.2, -7.8, -4.8), v(7.2, -1.0, 4.8), 0.03)?)
+        collar: g.add(bloodshot.body.collar()?)
+        panel: g.add(bloodshot.Mesh3D.panel())
+    }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Hero")
     seq.seek(bloodshot.ms(TURN_MS))

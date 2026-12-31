@@ -12,13 +12,6 @@ priv const HERO_YAW: f32 = -0.42
 /// The turn runs round this point, between the back and the hands.
 priv const PIVOT: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: 2.4 }
 
-/// The shirt, cut flat where it meets the ledge.
-@derive(Copy)
-priv struct Bust { shirt: bloodshot.body.Shirt }
-impl bloodshot.SdfField for Bust {
-    fn dist(b: Bust, p: bloodshot.V3) -> f32 { bloodshot.sdf_smax_cubic(b.shirt.dist(p), LEDGE - p.y, 0.3) }
-}
-
 priv fn leaning() -> bloodshot.body.Pose fails { bloodshot.Error } {
     let chest = bloodshot.body.bent(-0.05, 0.20)
     // The left hand holds the mug, thumb up.
@@ -41,7 +34,6 @@ priv struct Toy {
     shirt: bloodshot.MeshId
     collar: bloodshot.MeshId
     arms: bloodshot.MeshId
-    headset: bloodshot.MeshId
     mug: bloodshot.MeshId
     panel: bloodshot.MeshId
     floor: bloodshot.MeshId
@@ -57,7 +49,6 @@ impl bloodshot.Painter for Toy {
         let root = bloodshot.figure.turned(HERO_YAW + turn, v(0.0, -LEDGE, 0.0)).compose(bloodshot.Transform3D.at(PIVOT.mul(-1.0)))
         let head = root.compose(t.pose.head)
         t.figure.place(mut stage.scene3d, head, pass)
-        stage.scene3d.instance(t.headset, head, bloodshot.studio.finish(pass, bloodshot.body.headset_material()))
         stage.scene3d.instance(t.shirt, root, bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
         stage.scene3d.instance(t.collar, root.compose(t.pose.chest), bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
         stage.scene3d.instance(t.arms, root, bloodshot.studio.finish(pass, bloodshot.figure.skin_material()))
@@ -74,11 +65,10 @@ priv fn study() -> bloodshot.Scene<Toy> needs { std.tasks.Tasks } fails { bloods
     let pose = leaning()?
     let rig = Toy {
         pose
-        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED)?
-        shirt: g.add(bloodshot.figure.mesh(Bust { shirt: bloodshot.body.Shirt { pose } }, v(-8.6, -10.8, -5.4), v(8.6, -1.0, 7.0), 0.04)?)
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED, true)?
+        shirt: g.add(bloodshot.figure.mesh(bloodshot.body.Bust { shirt: bloodshot.body.Shirt { pose }, floor: LEDGE }, v(-8.6, -10.8, -5.4), v(8.6, -1.0, 7.0), 0.04)?)
         collar: g.add(bloodshot.body.collar()?)
         arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 12.2), 0.03)?)
-        headset: g.add(bloodshot.body.headset()?)
         mug: g.add(bloodshot.desk.mug()?)
         panel: g.add(bloodshot.Mesh3D.panel())
         floor: g.add(bloodshot.studio.floor()?)

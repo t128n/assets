@@ -1,4 +1,4 @@
-/// Figure. The bearded character shared by every asset: head, hair, neck and collar.
+/// Figure. The head of the bearded character shared by every asset: face, hair, neck and headset.
 ///
 /// The sculpt is symmetric and independent of any camera. Head space: +Z is the face,
 /// +Y is up, the origin sits between the ears. Features that lie on the head are built in
@@ -274,10 +274,51 @@ impl bloodshot.SdfField for Head {
     }
 }
 
+// ── Headset ─────────────────────────────────────────────────────────────────
+
+/// Open-ear headset in head space: a pad on each cheekbone, a hook over the ear, a pod behind
+/// it, a band round the nape and a boom microphone on the left.
+@derive(Copy)
+priv struct Headset {}
+impl bloodshot.SdfField for Headset {
+    fn dist(_f: Headset, p: bloodshot.V3) -> f32 {
+        // Paired forms are built once, on the +X side.
+        let m = v(std.f32.abs(p.x), p.y, p.z)
+        let pad = blob(m.sub(v(2.52, -0.38, 1.72)), v(0.24, 0.52, 0.42), 2.6)
+        let hook: f32 = 1.0e9
+        let from = v(2.62, -0.10, 1.64)
+        for i in 1..17 {
+            // An arch over the ear, wider at the top and further out behind.
+            let t = i.to_f32() / 16.0
+            let a = std.f32.PI * t
+            let to = v(2.62 + 0.24 * t + 0.28 * std.f32.sin(a), -0.10 - 0.55 * t * t * t * t + 0.92 * std.f32.sin(a), 0.42 + 1.22 * std.f32.cos(a))
+            hook = std.f32.min(hook, bloodshot.body.limb(m, from, to, 0.13, 0.13))
+            from = to
+        }
+        let pod = bloodshot.sdf_round_box(m.sub(v(2.80, -0.92, -1.12)), v(0.17, 0.36, 0.56), 0.15)
+        let e = std.f32.sqrt(p.x * p.x / 7.84 + p.z * p.z / 10.9)
+        let ring = v((e - 1.0) * 3.0, p.y + 0.78, 0.0)
+        let band = std.f32.max(bloodshot.sdf_round_box(ring, v(0.09, 0.17, 1.0), 0.08), p.z + 1.0)
+        let side = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(pad, hook, 0.18), bloodshot.sdf_smin_cubic(pod, band, 0.12), 0.18)
+        let pivot = v(2.76, -0.38, 1.80)
+        let tip = v(1.95, -2.10, 3.55)
+        let boom = std.f32.min(bloodshot.body.limb(p, pivot, tip, 0.085, 0.085), bloodshot.body.limb(p, pivot.lerp(tip, 0.72), tip, 0.13, 0.17))
+        bloodshot.sdf_smin_cubic(side, boom, 0.08)
+    }
+}
+
+priv fn headset() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    mesh(Headset {}, v(-3.4, -2.5, -3.7), v(3.4, 1.2, 4.0), 0.02)?
+}
+
+priv fn headset_material() -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo: v(0.030, 0.030, 0.034), roughness: 0.42, specular_weight: 0.8 }
+}
+
 // ── Shirt ───────────────────────────────────────────────────────────────────
 
 @derive(Copy)
-pub enum Cloth { Torso, Collar }
+pub enum Cloth { Collar }
 
 /// Height above the neckline, a plane that dips toward the chest.
 pub fn neckline(p: bloodshot.V3) -> f32 {
@@ -293,14 +334,6 @@ impl bloodshot.SdfField for Cloth {
                 let flare = 0.46 * std.f32.pow(ui.clamp01(-h / 0.50), 1.25)
                 let wall = std.f32.abs(r - 2.06 - flare) - 0.105
                 bloodshot.sdf_smax_cubic(wall * 0.8, std.f32.abs(h + 0.25) - 0.27, 0.16)
-            }
-            .Torso => {
-                let chest = blob(v(p.x, p.y + 7.42 + 0.07 * p.z, p.z), v(5.52, 4.95, 3.35), 2.6)
-                // The trapezius carries the cloth up to the collar all the way round.
-                let trapezius = 0.32 * (h + 0.44 + 3.0 * (r - 2.5))
-                let shoulders = 0.87 * (h + 0.47 + 0.50 * (r - 2.55))
-                let body = bloodshot.sdf_smax_cubic(bloodshot.sdf_smin_cubic(chest, trapezius, 0.6), shoulders, 0.4)
-                std.f32.max(body, -7.4 - p.y)
             }
         }
     }
@@ -385,6 +418,7 @@ pub struct Figure {
     priv lip: bloodshot.MeshId
     priv fur: bloodshot.MeshId
     priv brow_fur: bloodshot.MeshId
+    priv headset: Option<bloodshot.MeshId>
 }
 
 /// The neck of the busts seen up close or from behind.
@@ -393,7 +427,8 @@ pub const STOCKY: Throat = Throat { girth: 1.90, reach: 5.9 }
 /// it stays there when the head lifts.
 pub const FITTED: Throat = Throat { girth: 1.68, reach: 4.4 }
 
-pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, throat: Throat) -> Figure needs { std.tasks.Tasks } fails { bloodshot.Error } {
+/// The head on a neck shaped by `throat`, with or without the headset.
+pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, throat: Throat, wears_headset: bool) -> Figure needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let line = hairline()
     let cell: f32 = 0.016
     let skin = mesh(Head { line, part: .Skin, throat }, v(-3.8, -5.95, -3.4), v(3.8, 4.1, 4.4), cell)?
@@ -407,6 +442,7 @@ pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, throat: Throat) -> Figure need
     Figure {
         skin: g.painted_mesh(move skin, tone.view_of())?, hair: g.add(move hair), brow: g.add(move brow)
         eye: g.add(move eye), lip: g.add(move lip), fur: g.groom(move locks)?, brow_fur: g.groom(move brow_locks)?
+        headset: if wears_headset { .Some(g.add(headset()?)) } else { .None }
     }
 }
 
@@ -432,6 +468,7 @@ pub fn Figure.place(f: Figure, mut s: bloodshot.Scene3D, head: bloodshot.Transfo
     s.instance(f.brow_fur, head, strand)
     s.instance(f.eye, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.012, 0.010, 0.009), roughness: 0.7, specular_weight: 0.4 }))
     s.instance(f.lip, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.19, 0.030, 0.014), roughness: 0.6 }))
+    match f.headset { .Some(id) => s.instance(id, head, bloodshot.studio.finish(pass, headset_material())), .None => () }
 }
 
 /// Turned by `a` radians about +Y, so local +Z faces `(sin a, 0, cos a)`.

@@ -1,4 +1,4 @@
-/// Body. The character below the head: posed arms, a shirt that follows them and the headset.
+/// Body. The character below the head: posed arms and a shirt that follows them.
 namespace bloodshot.body
 
 priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
@@ -220,7 +220,14 @@ impl bloodshot.SdfField for Shirt {
     }
 }
 
-/// Ribbed band round the neck, in the space of the chest.
+/// The shirt cut off level at height `floor`.
+@derive(Copy)
+pub struct Bust { pub shirt: Shirt, pub floor: f32 }
+impl bloodshot.SdfField for Bust {
+    fn dist(b: Bust, p: bloodshot.V3) -> f32 { bloodshot.sdf_smax_cubic(b.shirt.dist(p), b.floor - p.y, 0.3) }
+}
+
+/// Rolled band round the neck, in the space of the chest.
 @derive(Copy)
 priv struct Collar {}
 impl bloodshot.SdfField for Collar {
@@ -228,45 +235,6 @@ impl bloodshot.SdfField for Collar {
         let r = std.f32.sqrt(q.x * q.x + q.z * q.z) - 1.94
         bloodshot.sdf_round_box(v(r, neckline(q) + 0.10, 0.0), v(0.30, 0.38, 1.0), 0.29) * 0.8
     }
-}
-
-/// Open-ear headset in head space: a pad on each cheekbone, a hook over the ear, a pod behind
-/// it, a band round the nape and a boom microphone on the left.
-@derive(Copy)
-pub struct Headset {}
-impl bloodshot.SdfField for Headset {
-    fn dist(_f: Headset, p: bloodshot.V3) -> f32 {
-        // Paired forms are built once, on the +X side.
-        let m = v(std.f32.abs(p.x), p.y, p.z)
-        let pad = bloodshot.figure.blob(m.sub(v(2.52, -0.38, 1.72)), v(0.24, 0.52, 0.42), 2.6)
-        let hook: f32 = 1.0e9
-        let from = v(2.62, -0.10, 1.64)
-        for i in 1..17 {
-            // An arch over the ear, wider at the top and further out behind.
-            let t = i.to_f32() / 16.0
-            let a = std.f32.PI * t
-            let to = v(2.62 + 0.24 * t + 0.28 * std.f32.sin(a), -0.10 - 0.55 * t * t * t * t + 0.92 * std.f32.sin(a), 0.42 + 1.22 * std.f32.cos(a))
-            hook = std.f32.min(hook, limb(m, from, to, 0.13, 0.13))
-            from = to
-        }
-        let pod = bloodshot.sdf_round_box(m.sub(v(2.80, -0.92, -1.12)), v(0.17, 0.36, 0.56), 0.15)
-        let e = std.f32.sqrt(p.x * p.x / 7.84 + p.z * p.z / 10.9)
-        let ring = v((e - 1.0) * 3.0, p.y + 0.78, 0.0)
-        let band = std.f32.max(bloodshot.sdf_round_box(ring, v(0.09, 0.17, 1.0), 0.08), p.z + 1.0)
-        let side = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(pad, hook, 0.18), bloodshot.sdf_smin_cubic(pod, band, 0.12), 0.18)
-        let pivot = v(2.76, -0.38, 1.80)
-        let tip = v(1.95, -2.10, 3.55)
-        let boom = std.f32.min(limb(p, pivot, tip, 0.085, 0.085), limb(p, pivot.lerp(tip, 0.72), tip, 0.13, 0.17))
-        bloodshot.sdf_smin_cubic(side, boom, 0.08)
-    }
-}
-
-pub fn headset() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
-    bloodshot.figure.mesh(Headset {}, v(-3.4, -2.5, -3.7), v(3.4, 1.2, 4.0), 0.02)?
-}
-
-pub fn headset_material() -> bloodshot.Material3D {
-    bloodshot.Material3D { albedo: v(0.030, 0.030, 0.034), roughness: 0.42, specular_weight: 0.8 }
 }
 
 pub fn collar() -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {

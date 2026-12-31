@@ -143,7 +143,6 @@ priv struct Night {
     shirt: bloodshot.MeshId
     collar: bloodshot.MeshId
     arms: bloodshot.MeshId
-    headset: bloodshot.MeshId
     chair: bloodshot.MeshId
     desk: bloodshot.desk.Desk
     clay: Clay
@@ -179,7 +178,6 @@ impl bloodshot.Painter for Night {
         let room = bloodshot.figure.turned(DESK_YAW, SEAT)
         let head = room.compose(n.pose.head)
         n.figure.place(mut stage.scene3d, head, .Beauty)
-        stage.scene3d.instance(n.headset, head, bloodshot.body.headset_material())
         stage.scene3d.instance(n.shirt, room, bloodshot.figure.cloth_material())
         stage.scene3d.instance(n.collar, room.compose(n.pose.chest), bloodshot.figure.cloth_material())
         stage.scene3d.instance(n.arms, room, bloodshot.figure.skin_material())
@@ -206,7 +204,7 @@ impl bloodshot.Painter for Night {
 
 priv fn study() -> bloodshot.Scene<Night> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let figure = bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.STOCKY)?
+    let figure = bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.STOCKY, true)?
     let pose = seated()
     let rig = Night {
         pose
@@ -214,7 +212,6 @@ priv fn study() -> bloodshot.Scene<Night> needs { std.tasks.Tasks } fails { bloo
         shirt: g.add(bloodshot.figure.mesh(Shirt { pose }, v(-8.4, -18.0, -5.4), v(8.4, -1.0, 7.0), 0.04)?)
         collar: g.add(bloodshot.figure.mesh(bloodshot.figure.Cloth.Collar, v(-3.0, -5.6, -3.0), v(3.0, -0.8, 3.0), 0.02)?)
         arms: g.add(bloodshot.figure.mesh(Arms { pose }, v(-7.6, -11.2, -1.0), v(7.6, -1.8, 11.2), 0.03)?)
-        headset: g.add(bloodshot.body.headset()?)
         chair: g.add(bloodshot.figure.mesh(bloodshot.desk.Prop.Chair, v(-5.0, -17.2, -5.4), v(5.0, -8.0, -2.6), 0.04)?)
         desk: bloodshot.desk.Desk.build(mut g)?
         clay: Clay {

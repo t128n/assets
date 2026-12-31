@@ -25,7 +25,7 @@ impl bloodshot.Painter for Icon {
 
 priv fn study() -> bloodshot.Scene<Icon> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let rig = Icon { figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.STOCKY)?, panel: g.add(bloodshot.Mesh3D.panel()), floor: g.add(bloodshot.studio.floor()?) }
+    let rig = Icon { figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.STOCKY, false)?, panel: g.add(bloodshot.Mesh3D.panel()), floor: g.add(bloodshot.studio.floor()?) }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Passes")
     seq.seek(bloodshot.ms(50))
