@@ -48,7 +48,7 @@ pub const SHIN: f32 = 6.0
 priv const SPINE_LIMIT: Turn = Turn { pitch: 0.40, tilt: 0.22, yaw: 0.25 }
 priv const NECK_LIMIT: Turn = Turn { pitch: 0.60, tilt: 0.40, yaw: 0.70 }
 priv const FOLD: f32 = 2.5
-priv const WRIST_LIMIT: f32 = 1.15
+priv const WRIST_LIMIT: f32 = 1.25
 
 // ── Pose ────────────────────────────────────────────────────────────────────
 
@@ -58,9 +58,9 @@ priv const WRIST_LIMIT: f32 = 1.15
 pub struct Turn { pub pitch: f32 = 0.0, pub tilt: f32 = 0.0, pub yaw: f32 = 0.0 }
 
 /// An arm: the hand goes to `hand` and the elbow points along `elbow`, both in stage space.
-/// `lift` and `forward` turn the collarbone. `curl` goes from typing (0) to a fist (1).
+/// `lift` and `forward` turn the collarbone.
 @derive(Copy)
-pub struct Reach { pub hand: bloodshot.Transform3D, pub elbow: bloodshot.V3, pub lift: f32 = 0.0, pub forward: f32 = 0.0, pub curl: f32 = 0.0 }
+pub struct Reach { pub hand: bloodshot.Transform3D, pub elbow: bloodshot.V3, pub grip: bloodshot.hand.Grip, pub lift: f32 = 0.0, pub forward: f32 = 0.0 }
 
 /// A leg: the ankle goes to `ankle`, the toes and the knee point along `toes` and `knee`.
 @derive(Copy)
@@ -90,10 +90,9 @@ pub struct Stance {
 @derive(Copy)
 pub struct Bones { pub root: bloodshot.V3, pub joint: bloodshot.V3, pub end: bloodshot.V3, pub out: bloodshot.V3, pub flex: f32 }
 
-/// In hand space +Z runs along the fingers, +Y is the back of the hand and `side` is the side
-/// of the thumb.
+/// `side` tells left from right as `bloodshot.hand` does.
 @derive(Copy)
-pub struct Arm { pub bones: Bones, pub hand: bloodshot.Transform3D, pub side: f32, pub curl: f32 }
+pub struct Arm { pub bones: Bones, pub hand: bloodshot.Transform3D, pub side: f32, pub grip: bloodshot.hand.Grip }
 
 @derive(Copy)
 pub struct Leg { pub bones: Bones, pub toes: bloodshot.V3 }
@@ -148,6 +147,12 @@ pub fn local(t: bloodshot.Transform3D, p: bloodshot.V3) -> bloodshot.V3 {
     v(d.dot(t.x), d.dot(t.y), d.dot(t.z))
 }
 
+/// The rigid transform `t` in the space of `frame`.
+pub fn seen_from(frame: bloodshot.Transform3D, t: bloodshot.Transform3D) -> bloodshot.Transform3D {
+    let turn = bloodshot.Transform3D { origin: v(0.0, 0.0, 0.0), ..frame }
+    bloodshot.Transform3D { x: local(turn, t.x), y: local(turn, t.y), z: local(turn, t.z), origin: local(frame, t.origin) }
+}
+
 /// `d` turned by `a` radians about the unit vector `axis`.
 priv fn spun(d: bloodshot.V3, axis: bloodshot.V3, a: f32) -> bloodshot.V3 {
     let c = std.f32.cos(a)
@@ -199,7 +204,7 @@ pub fn Stance.solve(s: Stance) -> Skeleton {
         trunk[i + 1] = frame
     }
     let skull = about(about(frame, NECK, s.neck.within(NECK_LIMIT)), SKULL, s.head.within(NECK_LIMIT))
-    let arms = [Arm { bones: Bones { root: HIPS, joint: HIPS, end: HIPS, out: HIPS, flex: 0.0 }, hand: frame, side: 1.0, curl: 0.0 }; 2]
+    let arms = [Arm { bones: Bones { root: HIPS, joint: HIPS, end: HIPS, out: HIPS, flex: 0.0 }, hand: frame, side: 1.0, grip: s.arms[0].grip }; 2]
     let legs = [Leg { bones: arms[0].bones, toes: HIPS }; 2]
     for i in 0..2 {
         let side: f32 = if i == 0 { 1.0 } else { -1.0 }
@@ -208,7 +213,7 @@ pub fn Stance.solve(s: Stance) -> Skeleton {
         let shoulder = girdle.point(v(side * SHOULDER.x, SHOULDER.y, SHOULDER.z))
         let wrist = reach.hand.point(v(0.0, 0.0, -PALM))
         let bones = two_bones(shoulder, wrist, UPPER_ARM, FOREARM, reach.elbow, s.rest + ELBOW)
-        arms[i] = Arm { bones, hand: on_wrist(reach.hand, bones), side: -side, curl: reach.curl }
+        arms[i] = Arm { bones, hand: on_wrist(reach.hand, bones), side: -side, grip: reach.grip }
         let step = s.legs[i]
         let hip = trunk[0].point(v(side * HIP.x, HIP.y, HIP.z))
         legs[i] = Leg { bones: two_bones(hip, step.ankle, THIGH, SHIN, step.knee, -1.0e6), toes: step.toes.unit() }
@@ -217,10 +222,7 @@ pub fn Stance.solve(s: Stance) -> Skeleton {
 }
 
 /// Body space seen from the head, which shapes the neck between them.
-pub fn Skeleton.chest_from_head(s: Skeleton) -> bloodshot.Transform3D {
-    let turn = bloodshot.Transform3D { origin: v(0.0, 0.0, 0.0), ..s.head }
-    bloodshot.Transform3D { x: local(turn, s.chest.x), y: local(turn, s.chest.y), z: local(turn, s.chest.z), origin: local(s.head, s.chest.origin) }
-}
+pub fn Skeleton.chest_from_head(s: Skeleton) -> bloodshot.Transform3D { seen_from(s.head, s.chest) }
 
 /// `p` in body space, with the bend of the spine taken out.
 priv fn Skeleton.straightened(s: Skeleton, p: bloodshot.V3) -> bloodshot.V3 {
@@ -272,39 +274,6 @@ pub fn Skeleton.shoes_mesh(s: Skeleton, cell: f32) -> bloodshot.Mesh3D needs { s
 }
 
 // ── Fields ──────────────────────────────────────────────────────────────────
-
-/// Three-jointed finger from `root`, bending toward the palm by the given angles.
-priv fn finger(p: bloodshot.V3, root: bloodshot.V3, bend: bloodshot.V3, long: f32) -> f32 {
-    let a = root.add(v(0.0, -std.f32.sin(bend.x), std.f32.cos(bend.x)).mul(0.78 * long))
-    let b = a.add(v(0.0, -std.f32.sin(bend.y), std.f32.cos(bend.y)).mul(0.56 * long))
-    let c = b.add(v(0.0, -std.f32.sin(bend.z), std.f32.cos(bend.z)).mul(0.40 * long))
-    let near = bloodshot.sdf_smin_cubic(limb(p, root, a, 0.235, 0.205), limb(p, a, b, 0.21, 0.19), 0.05)
-    let knuckles = std.f32.min(p.sub(root.add(v(0.0, 0.05, 0.0))).length() - 0.26, p.sub(a).length() - 0.232)
-    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(near, limb(p, b, c, 0.195, 0.17), 0.05), knuckles, 0.08)
-}
-
-/// A flat palm that narrows to the wrist, four fingers of uneven length and an angled thumb.
-priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
-    // Out of reach of the blend with the arm a bound will do.
-    let far = p.length() - 2.9
-    if far > 0.6 { return far }
-    let q = v(p.x * thumb, p.y, p.z)
-    let wide = 0.80 + 0.13 * bloodshot.figure.step(-0.9, 0.6, q.z)
-    let out = bloodshot.figure.blob(v(q.x / wide, q.y, q.z + 0.05), v(1.0, 0.36, 1.05), 2.7) * 0.85
-    for i in 0..4 {
-        // Index finger first.
-        let k = i.to_f32()
-        let long = [0.94f32, 1.04f32, 0.97f32, 0.76f32][i]
-        let root = v(0.66 - 0.44 * k, 0.05, 0.80 - 0.06 * std.f32.abs(k - 1.0))
-        let bend = v(0.02, 0.24, 0.42).lerp(v(1.05, 2.55, 3.75), curl).add(v(0.05, 0.06, 0.06).mul(k))
-        out = bloodshot.sdf_smin_cubic(out, finger(q, root, bend, long), 0.09)
-    }
-    let base = v(0.48, -0.10, -0.55)
-    let joint = v(1.12, -0.24, 0.16).lerp(v(1.02, -0.46, 0.30), curl)
-    let tip = v(1.36, -0.34, 0.86).lerp(v(0.50, -0.92, 0.86), curl)
-    let digit = bloodshot.sdf_smin_cubic(limb(q, base, joint, 0.36, 0.26), limb(q, joint, tip, 0.26, 0.20), 0.08)
-    bloodshot.sdf_smin_cubic(out, digit, 0.24)
-}
 
 /// Distance to a limb whose section is an ellipse: `wide` along the unit vector `across`, `deep`
 /// along the axis at right angles. Radii follow the height `t` along the limb.
@@ -362,7 +331,7 @@ priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
     let joint = bloodshot.sdf_smin_cubic(whole, std.f32.min(point, sides), 0.30)
     // The end of the ulna, on the back of the wrist by the little finger.
     let knob = p.sub(b.end.add(a.hand.y.mul(0.24)).sub(a.hand.x.mul(0.44 * a.side)).sub(down.mul(0.12))).length() - 0.25
-    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(joint, knob, 0.22), hand(local(a.hand, p), a.side, a.curl), 0.34)
+    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(joint, knob, 0.22), a.grip.dist(local(a.hand, p), a.side), 0.34)
 }
 
 @derive(Copy)

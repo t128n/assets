@@ -18,8 +18,8 @@ priv fn stance() -> bloodshot.body.Stance {
     bloodshot.body.Stance {
         neck: bloodshot.body.Turn { yaw: 0.14 }, head: bloodshot.body.Turn { yaw: 0.18 }
         arms: [
-            bloodshot.body.Reach { hand: bloodshot.body.hand_at(v(5.6, -15.0, 1.0), down, v(1.0, 0.0, 0.0)), elbow: v(0.4, 0.0, -1.0) }
-            bloodshot.body.Reach { hand: bloodshot.body.hand_at(v(-5.6, -15.0, 1.0), down, v(-1.0, 0.0, 0.0)), elbow: v(-0.4, 0.0, -1.0) }
+            bloodshot.body.Reach { hand: bloodshot.body.hand_at(v(5.6, -15.0, 1.0), down, v(1.0, 0.0, 0.0)), elbow: v(0.4, 0.0, -1.0), grip: bloodshot.hand.open() }
+            bloodshot.body.Reach { hand: bloodshot.body.hand_at(v(-5.6, -15.0, 1.0), down, v(-1.0, 0.0, 0.0)), elbow: v(-0.4, 0.0, -1.0), grip: bloodshot.hand.open() }
         ]
     }
 }

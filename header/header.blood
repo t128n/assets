@@ -18,18 +18,19 @@ priv const DESK_YAW: f32 = 3.99
 
 priv fn stance() -> bloodshot.body.Stance {
     // The left hand types with the forearm resting on the desk edge.
+    let typing = bloodshot.body.hand_at(v(2.9, bloodshot.desk.KEYS + 1.02, 7.9), v(-0.22, -0.26, 1.0), v(0.10, 1.0, 0.10))
     let left = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(2.9, -9.35, 8.3), v(-0.22, -0.08, 1.0), v(0.10, 1.0, 0.10))
-        elbow: v(1.0, -0.7, -0.2), forward: 0.10
+        hand: typing, elbow: v(1.0, -0.7, -0.2), forward: 0.10
+        grip: bloodshot.hand.lifted().resting(bloodshot.hand.bent(), typing, bloodshot.desk.KEYS, -1.0)
     }
     // The right elbow stands on the desk and the chin rests on the fist.
     let right = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(-0.5, -4.1, 5.3), v(0.30, 1.0, 0.0), v(-0.2, 0.0, 1.0))
-        elbow: v(-0.6, -1.0, 0.4), forward: 0.15, curl: 1.0
+        hand: bloodshot.body.hand_at(v(0.9, -4.85, 6.2), v(0.38, 1.0, -0.22), v(-0.1, 0.2, 1.0))
+        elbow: v(-0.2, -1.0, 0.2), forward: 0.15, grip: bloodshot.hand.fist()
     }
     bloodshot.body.Stance {
-        pelvis: bloodshot.body.Turn { pitch: -0.12 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.50, tilt: 0.05 })
-        neck: bloodshot.body.Turn { tilt: 0.03 }, head: bloodshot.body.Turn { pitch: -0.10, tilt: 0.04 }
+        pelvis: bloodshot.body.Turn { pitch: -0.10 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.56, tilt: 0.06, yaw: 0.36 })
+        neck: bloodshot.body.Turn { pitch: -0.10, tilt: 0.05 }, head: bloodshot.body.Turn { pitch: -0.12, tilt: 0.09, yaw: -0.04 }
         arms: [left, right], rest: bloodshot.desk.TOP
     }
 }

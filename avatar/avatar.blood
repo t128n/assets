@@ -12,16 +12,25 @@ priv const HERO_YAW: f32 = -0.42
 /// The turn runs round this point, between the back and the hands.
 priv const PIVOT: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 0.0, z: 2.4 }
 
+/// The mug in the space of the left hand: upright when the thumb points up, its handle in the
+/// crook of the fingers.
+priv fn mug() -> bloodshot.Transform3D {
+    let turn = bloodshot.Transform3D { x: v(0.0, 1.0, 0.0), y: v(-1.0, 0.0, 0.0), z: v(0.0, 0.0, 1.0) }
+    bloodshot.Transform3D { origin: v(-0.20, -0.42, 1.10).sub(turn.point(bloodshot.desk.HANDLE)), ..turn }
+}
+
 priv fn stance() -> bloodshot.body.Stance {
-    // The left hand holds the mug, thumb up.
+    // The left hand holds the mug by its handle.
     let left = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(4.3, -6.9, 7.2), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45))
-        elbow: v(0.7, -1.0, -0.1), forward: 0.12, curl: 0.42
+        hand: bloodshot.body.hand_at(v(4.3, -6.9, 7.0), v(-0.40, 0.0, 1.0), v(1.0, 0.0, 0.40))
+        elbow: v(0.7, -1.0, -0.1), forward: 0.12
+        grip: bloodshot.hand.open().closed(bloodshot.hand.hooked(), bloodshot.desk.Prop.Mug, mug(), -1.0)
     }
     // The right forearm lies across the front.
+    let flat = bloodshot.body.hand_at(v(-0.3, LEDGE + 0.34, 7.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0))
     let right = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(-0.3, -10.1, 7.0), v(1.0, 0.0, 0.22), v(0.0, 1.0, 0.0))
-        elbow: v(-1.0, -0.8, -0.2), forward: 0.12, curl: 0.12
+        hand: flat, elbow: v(-1.0, -0.8, -0.2), forward: 0.12
+        grip: bloodshot.hand.open().resting(bloodshot.hand.bent(), flat, LEDGE, 1.0)
     }
     bloodshot.body.Stance {
         pelvis: bloodshot.body.Turn { pitch: -0.12 }, spine: bloodshot.body.curved(bloodshot.body.Turn { pitch: 0.43, tilt: -0.05 })
@@ -57,9 +66,7 @@ impl bloodshot.Painter for Toy {
         stage.scene3d.instance(t.shirt, root, bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
         stage.scene3d.instance(t.collar, root.compose(t.body.chest), bloodshot.studio.finish(pass, bloodshot.body.shirt_material()))
         stage.scene3d.instance(t.arms, root, bloodshot.studio.finish(pass, bloodshot.figure.skin_material()))
-        // Upright in the grip, its middle one radius off the palm.
-        let grip = t.body.arms[0].hand.point(v(0.0, -1.5, 0.55))
-        let mug = root.compose(bloodshot.figure.turned(3.5, grip.sub(v(0.0, 1.1, 0.0))))
+        let mug = root.compose(t.body.arms[0].hand).compose(mug())
         stage.scene3d.instance(t.mug, mug, bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.CREAM)))
         bloodshot.studio.light(mut stage, pass, t.panel, t.floor, middle)
     }

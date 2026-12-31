@@ -17,16 +17,23 @@ priv const UNDER: f32 = 19.0
 /// Three quarters from the side, so back, thigh and shin all show.
 priv fn place() -> bloodshot.Transform3D { bloodshot.figure.turned(0.88, v(-1.9, 0.0, -2.0)) }
 
+/// Middle of the torch, and where its beam meets the floor.
+priv const TORCH: bloodshot.V3 = bloodshot.V3 { x: 4.8, y: 5.1, z: 9.8 }
+priv const SPOT: bloodshot.V3 = bloodshot.V3 { x: 6.2, y: 0.0, z: 15.0 }
+
 /// On hands and knees in floor space: the character faces +Z and the floor is y = 0.
 priv fn stance() -> bloodshot.body.Stance {
-    // The left arm reaches ahead with the torch across its palm.
+    // The left arm reaches ahead. The torch aims at the floor and the hand follows it.
+    let aimed = bloodshot.body.hand_at(TORCH, SPOT.sub(TORCH), v(0.8, 1.0, -0.4))
     let left = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(4.6, 5.9, 8.4), v(-0.10, -0.50, 0.85), v(1.0, 0.0, 0.1))
-        elbow: v(1.0, -0.6, -0.3), forward: 0.15, curl: 0.80
+        hand: aimed.compose(bloodshot.body.seen_from(torch(), bloodshot.Transform3D {}))
+        elbow: v(1.0, 0.0, -0.3), forward: 0.20
+        grip: bloodshot.hand.open().closed(bloodshot.hand.fist(), Form.Torch, torch(), -1.0)
     }
-    // The right arm props the chest up.
+    // The right arm props the chest up on a flat hand.
+    let flat = bloodshot.body.hand_at(v(-5.0, 0.34, 4.4), v(-0.10, 0.0, 1.0), v(0.0, 1.0, 0.0))
     let right = bloodshot.body.Reach {
-        hand: bloodshot.body.hand_at(v(-5.0, 0.48, 4.4), v(-0.10, 0.0, 1.0), v(0.0, 1.0, 0.0)), elbow: v(-0.6, 0.0, -1.0)
+        hand: flat, elbow: v(-0.6, 0.0, -1.0), grip: bloodshot.hand.fanned().resting(bloodshot.hand.bent(), flat, 0.0, 1.0)
     }
     // The back is nearly level and lifts toward the chest. The head comes up to look ahead.
     bloodshot.body.Stance {
@@ -41,9 +48,10 @@ priv fn stance() -> bloodshot.body.Stance {
     }
 }
 
-/// The torch lies across the palm.
-priv fn torch(hand: bloodshot.Transform3D) -> bloodshot.Transform3D {
-    bloodshot.body.hand_at(hand.point(v(0.0, -0.98, 0.60)), v(-0.15, -0.80, 1.0), v(0.0, 1.0, 0.0))
+/// The torch in the space of the left hand: across the palm, and out between thumb and finger.
+priv fn torch() -> bloodshot.Transform3D {
+    let along = v(-0.45, 0.10, 0.88)
+    bloodshot.body.hand_at(v(0.0, -0.88, 0.40).add(along.mul(0.85)), along, v(0.0, 1.0, 0.0))
 }
 
 // ── Fields ──────────────────────────────────────────────────────────────────
@@ -177,7 +185,7 @@ impl bloodshot.Painter for Search {
 priv fn study() -> bloodshot.Scene<Search> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let body = stance().solve()
-    let held = torch(body.arms[0].hand)
+    let held = body.arms[0].hand.compose(torch())
     let beam = [bloodshot.MeshId { index: 0u32 }; 28]
     for i in 0..SLICES {
         let z = BEAM_FROM + BEAM_LONG * i.to_f32() / SLICES.to_f32()

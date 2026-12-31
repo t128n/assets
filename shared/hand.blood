@@ -1,0 +1,209 @@
+/// Hand. Four fingers and a thumb that bend joint by joint, and close on whatever they hold.
+///
+/// Hand space: +Z runs along the fingers, +Y is the back of the hand and the origin is the
+/// middle of the palm. The sculpt has its thumb on +X. `side` is 1 for the right hand, which
+/// has it there too, and -1 for the left hand, which is mirrored.
+namespace bloodshot.hand
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv fn limb(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, ra: f32, rb: f32) -> f32 { bloodshot.body.limb(p, a, b, ra, rb) }
+
+// ── Pose ────────────────────────────────────────────────────────────────────
+
+/// Angles of one finger in radians: `spread` toward the thumb, and how far the knuckle, the
+/// middle joint and the last joint bend toward the palm.
+@derive(Copy)
+pub struct Finger { pub spread: f32, pub bend: bloodshot.V3 }
+
+/// The thumb swings from beside the palm (0) to opposite the fingers (1), and bends.
+@derive(Copy)
+pub struct Thumb { pub swing: f32, pub bend: f32 }
+
+/// The index finger comes first.
+@derive(Copy)
+pub struct Grip { pub fingers: [Finger; 4], pub thumb: Thumb }
+
+priv fn finger(spread: f32, knuckle: f32, middle: f32, last: f32) -> Finger {
+    Finger { spread, bend: bloodshot.V3 { x: knuckle, y: middle, z: last } }
+}
+
+/// Open, ready to close on something.
+pub fn open() -> Grip {
+    Grip {
+        fingers: [finger(0.10, -0.10, 0.10, 0.06), finger(0.02, -0.06, 0.12, 0.08), finger(-0.06, -0.04, 0.14, 0.08), finger(-0.16, 0.0, 0.16, 0.10)]
+        thumb: Thumb { swing: 0.10, bend: 0.0 }
+    }
+}
+/// Fingers fanned out to carry weight.
+pub fn fanned() -> Grip {
+    Grip {
+        fingers: [finger(0.26, -0.22, 0.06, 0.04), finger(0.06, -0.20, 0.08, 0.04), finger(-0.13, -0.20, 0.08, 0.04), finger(-0.34, -0.16, 0.10, 0.04)]
+        thumb: Thumb { swing: -0.15, bend: 0.0 }
+    }
+}
+/// Arched and lifted off the keys. Closing toward `bent` lowers the fingertips onto them.
+pub fn lifted() -> Grip {
+    Grip {
+        fingers: [finger(0.10, -0.35, 0.62, 0.42), finger(0.02, -0.35, 0.72, 0.46), finger(-0.07, -0.35, 0.70, 0.46), finger(-0.18, -0.35, 0.55, 0.40)]
+        thumb: Thumb { swing: 0.10, bend: 0.1 }
+    }
+}
+pub fn bent() -> Grip {
+    Grip {
+        fingers: [finger(0.08, 0.75, 0.78, 0.50), finger(0.02, 0.80, 0.86, 0.55), finger(-0.06, 0.80, 0.86, 0.55), finger(-0.15, 0.75, 0.74, 0.50)]
+        thumb: Thumb { swing: 0.45, bend: 0.25 }
+    }
+}
+/// Bent at the middle joints, to reach round a thin handle.
+pub fn hooked() -> Grip {
+    Grip {
+        fingers: [finger(0.02, 0.20, 1.80, 1.45), finger(0.0, 0.20, 1.80, 1.45), finger(-0.02, 0.22, 1.80, 1.45), finger(-0.05, 0.40, 1.75, 1.40)]
+        thumb: Thumb { swing: 0.75, bend: 0.8 }
+    }
+}
+pub fn fist() -> Grip {
+    Grip {
+        fingers: [finger(0.02, 1.42, 1.72, 1.10), finger(0.0, 1.46, 1.74, 1.10), finger(-0.02, 1.50, 1.74, 1.10), finger(-0.05, 1.55, 1.70, 1.10)]
+        thumb: Thumb { swing: 1.0, bend: 1.0 }
+    }
+}
+
+/// Joints of a digit from the root to the tip.
+@derive(Copy)
+priv struct Digit { at: [bloodshot.V3; 4], girth: [f32; 4] }
+
+priv const LONG: [f32; 4] = [0.96, 1.05, 0.98, 0.78]
+priv const FINGER: [f32; 4] = [0.245, 0.228, 0.214, 0.190]
+priv const THUMB: [f32; 4] = [0.36, 0.290, 0.270, 0.225]
+
+priv fn Finger.digit(f: Finger, i: u64) -> Digit {
+    let k = i.to_f32()
+    let long = LONG[i]
+    let along = v(std.f32.sin(f.spread), 0.0, std.f32.cos(f.spread))
+    let at = [v(0.66 - 0.44 * k, 0.05, 0.82 - 0.055 * (k - 1.0) * (k - 1.0)); 4]
+    let a: f32 = 0.0
+    let bends = [f.bend.x, f.bend.y, f.bend.z]
+    let share = [0.78f32, 0.52f32, 0.40f32]
+    for j in 0..3 {
+        a += bends[j]
+        at[j + 1] = at[j].add(along.mul(std.f32.cos(a)).add(v(0.0, -std.f32.sin(a), 0.0)).mul(share[j] * long))
+    }
+    Digit { at, girth: FINGER }
+}
+
+priv fn Thumb.digit(t: Thumb) -> Digit {
+    let root = v(0.46, -0.10, -0.52)
+    let ball = root.add(v(0.74, -0.10, 0.66).lerp(v(0.46, -0.66, 0.60), t.swing).unit().mul(0.86))
+    let near = v(0.42, -0.06, 0.90).lerp(v(-0.22, -0.42, 0.88), t.swing).add(v(-0.50, 0.0, -0.10).mul(t.bend)).unit()
+    let far = near.add(v(-0.70, 0.02, -0.12).mul(t.bend)).unit()
+    let joint = ball.add(near.mul(0.60))
+    Digit { at: [root, ball, joint, joint.add(far.mul(0.48))], girth: THUMB }
+}
+
+// ── Contact ─────────────────────────────────────────────────────────────────
+
+/// A level surface at y = 0.
+@derive(Copy)
+pub struct Level {}
+impl bloodshot.SdfField for Level {
+    fn dist(_l: Level, p: bloodshot.V3) -> f32 { p.y }
+}
+
+/// How far soft fingertips sink into what they touch.
+priv const PRESS: f32 = 0.035
+priv const STEPS: u64 = 120
+
+/// The last part of the digit that presses into `prop`, counted from 1, or 0 when it is clear.
+priv fn Digit.touching<F: bloodshot.SdfField>(d: Digit, prop: F, held: bloodshot.Transform3D, side: f32) -> u64 {
+    let last = 0u64
+    for j in 0..3 {
+        for n in 1..7 {
+            let t = n.to_f32() / 6.0
+            let q = d.at[j].lerp(d.at[j + 1], t)
+            let room = prop.dist(bloodshot.body.local(held, v(q.x * side, q.y, q.z))) - bloodshot.figure.mix(d.girth[j], d.girth[j + 1], t)
+            if room < -PRESS { last = j + 1 }
+        }
+    }
+    last
+}
+
+/// Closes the hand from `open` toward `shut` and stops each finger where it meets `prop`, which
+/// sits at `held` in hand space. The joints behind a contact stay; the ones beyond it go on
+/// closing, so the finger wraps round.
+pub fn Grip.closed<F: bloodshot.SdfField + std.Copy>(open: Grip, shut: Grip, prop: F, held: bloodshot.Transform3D, side: f32) -> Grip {
+    let out = open
+    for i in 0..4 {
+        let from = open.fingers[i]
+        let to = shut.fingers[i]
+        // Progress of each joint. `free` is the first joint that may still move.
+        let done = v(0.0, 0.0, 0.0)
+        let free = 0u64
+        for _ in 0..STEPS + 3 {
+            if free > 2 { break }
+            let pace = 1.0 / STEPS.to_f32()
+            let next = v(if free == 0 { done.x + pace } else { done.x }, if free <= 1 { done.y + pace } else { done.y }, done.z + pace)
+            let bend = v(bloodshot.figure.mix(from.bend.x, to.bend.x, next.x), bloodshot.figure.mix(from.bend.y, to.bend.y, next.y), bloodshot.figure.mix(from.bend.z, to.bend.z, next.z))
+            let trial = Finger { spread: bloodshot.figure.mix(from.spread, to.spread, next.x), bend }
+            let hit = trial.digit(i).touching(prop, held, side)
+            if hit > free { free = hit; continue }
+            done = next
+            out.fingers[i] = trial
+        }
+    }
+    let swing: f32 = 0.0
+    let bend: f32 = 0.0
+    let swinging = true
+    for _ in 0..STEPS {
+        let pace = 1.0 / STEPS.to_f32()
+        let s = if swinging { swing + pace } else { swing }
+        let trial = Thumb { swing: bloodshot.figure.mix(open.thumb.swing, shut.thumb.swing, s), bend: bloodshot.figure.mix(open.thumb.bend, shut.thumb.bend, bend + pace) }
+        let hit = trial.digit().touching(prop, held, side)
+        // Once the ball of the thumb rests on the prop, only the tip goes on closing.
+        if hit == 3 || (hit > 0 && !swinging) { break }
+        if hit > 0 { swinging = false; continue }
+        swing = s
+        bend += pace
+        out.thumb = trial
+    }
+    out
+}
+
+/// The hand laid on the level surface at height `y` of the space that `hand` lives in.
+pub fn Grip.resting(open: Grip, shut: Grip, hand: bloodshot.Transform3D, y: f32, side: f32) -> Grip {
+    open.closed(shut, Level {}, bloodshot.body.seen_from(hand, bloodshot.Transform3D.at(v(0.0, y, 0.0))), side)
+}
+
+// ── Form ────────────────────────────────────────────────────────────────────
+
+/// Radius round the origin that holds the whole hand.
+pub const SPAN: f32 = 3.0
+
+/// Bones in one skin. Joint `swell` is a little thicker than the bones on either side.
+priv fn Digit.dist(d: Digit, p: bloodshot.V3, swell: u64) -> f32 {
+    let out = limb(p, d.at[0], d.at[1], d.girth[0], d.girth[1])
+    for j in 1..3 { out = bloodshot.sdf_smin_cubic(out, limb(p, d.at[j], d.at[j + 1], d.girth[j], d.girth[j + 1]), 0.06) }
+    bloodshot.sdf_smin_cubic(out, p.sub(d.at[swell]).length() - d.girth[swell] * 1.04, 0.10)
+}
+
+/// A palm with a pad under the thumb and one along the little finger, and knuckles that rise as
+/// the fingers bend.
+pub fn Grip.dist(g: Grip, at: bloodshot.V3, side: f32) -> f32 {
+    // Out of reach of the blend with the arm a bound will do.
+    let far = at.length() - SPAN
+    if far > 0.6 { return far }
+    let p = v(at.x * side, at.y, at.z)
+    let wide = 0.76 + 0.17 * bloodshot.figure.step(-0.9, 0.6, p.z)
+    let palm = bloodshot.figure.blob(v(p.x / wide, p.y, p.z + 0.05), v(1.0, 0.33, 1.02), 2.6) * 0.85
+    let heel = bloodshot.figure.blob(v(p.x + 0.42, p.y + 0.16, p.z + 0.25), v(0.36, 0.26, 0.66), 2.0)
+    let thumb = g.thumb.digit()
+    let pad = limb(p, thumb.at[0].add(v(-0.04, -0.06, 0.02)), thumb.at[0].lerp(thumb.at[1], 0.62), 0.38, 0.33)
+    let body = bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(palm, heel, 0.25), pad, 0.30)
+    let fingers: f32 = 1.0e9
+    for i in 0..4 {
+        let d = g.fingers[i].digit(i)
+        let knuckle = p.sub(d.at[0].add(v(0.0, 0.03 + 0.05 * ui.clamp01(g.fingers[i].bend.x), -0.02))).length() - 0.25
+        body = bloodshot.sdf_smin_cubic(body, knuckle, 0.12)
+        fingers = bloodshot.sdf_smin_cubic(fingers, d.dist(p, 1), 0.035)
+    }
+    bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(body, fingers, 0.10), thumb.dist(p, 2), 0.16)
+}
