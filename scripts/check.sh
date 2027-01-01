@@ -17,11 +17,16 @@ if [[ ${#names[@]} == 0 ]]; then
   done
 fi
 
+# The first render downloads the engine, which must not happen several times at once.
+[[ -d "$root/.bloodshot/.toolchain" ]] || "$root/scripts/render.sh" --draft "${names[0]}" >/dev/null
+
 # Check several assets side by side; each one runs this script for itself.
 JOBS=3
 if [[ ${#names[@]} -gt 1 ]]; then
-  printf '%s\n' "${names[@]}" | xargs -P "$JOBS" -n 1 "$0"
-  exit
+  failed=0
+  printf '%s\n' "${names[@]}" | xargs -P "$JOBS" -n 1 "$0" || failed=1
+  tests="$(cd "$root/.bloodshot" && ./scripts/bloodshot test src/examples/studies/body.blood 2>&1)" && echo "ok   skeleton tests" || { echo "$tests" | tail -20 >&2; echo "FAIL skeleton tests" >&2; failed=1; }
+  exit "$failed"
 fi
 
 failed=0

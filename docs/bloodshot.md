@@ -27,7 +27,8 @@ What the engine does that its signatures don't show. The pinned version is in [s
 - An arm that carries weight should look nearly straight to the camera. Turn the elbow hint toward or away from the camera, not sideways.
 - When the character stands on hands and knees, check that the centre of mass lies between the points that touch the floor.
 - `bent` keeps the hips in place, so the neck axis sits at z = `HIPS.z`. Move the figure forward by that much to turn it round its neck, as the portrait does.
-- After a change to `joint`, run its tests inside `.bloodshot/`: `./scripts/bloodshot test src/examples/studies/body.blood`. `check.sh` does not run them.
+- `check.sh` runs the tests of `joint` when it checks several assets.
+- A head, a page or a torch can move without a new mesh. A moving arm needs its own mesh for each step, as in the avatar.
 
 ## Blood
 

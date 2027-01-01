@@ -393,6 +393,8 @@ pub struct Figure {
     priv fur: bloodshot.MeshId
     priv brow_fur: bloodshot.MeshId
     priv headset: Option<bloodshot.MeshId>
+    /// How far the eyes are open, from 0 to 1.
+    priv open: f32
 }
 
 /// The neck of a head without a body, which runs off the frame.
@@ -417,6 +419,7 @@ pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, throat: Throat, wears_headset:
         skin: g.painted_mesh(move skin, tone.view_of())?, hair: g.add(move hair), brow: g.add(move brow)
         eye: g.add(move eye), lip: g.add(move lip), fur: g.groom(move locks)?, brow_fur: g.groom(move brow_locks)?
         headset: if wears_headset { .Some(g.add(headset()?)) } else { .None }
+        open: 1.0
     }
 }
 
@@ -431,6 +434,9 @@ pub fn cloth_material() -> bloodshot.Material3D {
     }
 }
 
+/// The same head with its eyes open by `open`, from 0 to 1.
+pub fn Figure.blink(f: Figure, open: f32) -> Figure { Figure { open, ..f } }
+
 /// Place the head as `pass` sees it. `head` maps head space to the world.
 pub fn Figure.place(f: Figure, mut s: bloodshot.Scene3D, head: bloodshot.Transform3D, pass: bloodshot.studio.Pass) {
     s.instance(f.skin, head, bloodshot.studio.finish(pass, skin_material()))
@@ -440,7 +446,9 @@ pub fn Figure.place(f: Figure, mut s: bloodshot.Scene3D, head: bloodshot.Transfo
     let strand = bloodshot.studio.finish(pass, bloodshot.Material3D { fiber: true, albedo: v(0.044, 0.026, 0.017), roughness: 0.7 })
     s.instance(f.fur, head, strand)
     s.instance(f.brow_fur, head, strand)
-    s.instance(f.eye, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.012, 0.010, 0.009), roughness: 0.7, specular_weight: 0.4 }))
+    // The lids close toward the middle of the eye.
+    let lids = bloodshot.Transform3D.at(v(0.0, -0.10, 0.0)).scaled(1.0, mix(0.14, 1.0, f.open), 1.0).compose(bloodshot.Transform3D.at(v(0.0, 0.10, 0.0)))
+    s.instance(f.eye, head.compose(lids), bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.012, 0.010, 0.009), roughness: 0.7, specular_weight: 0.4 }))
     s.instance(f.lip, head, bloodshot.studio.finish(pass, bloodshot.Material3D { albedo: v(0.19, 0.030, 0.014), roughness: 0.6 }))
     match f.headset { .Some(id) => s.instance(id, head, bloodshot.studio.finish(pass, headset_material())), .None => () }
 }
