@@ -1,0 +1,88 @@
+/// Cover. A template for articles and talks: the character peeks over a large blank page, at
+/// night like the card. The title goes on the page. 1200x630, the size link previews expect.
+namespace bloodshot.cover
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+priv const WIDTH_PX: u32 = 1200u32
+priv const HEIGHT_PX: u32 = 630u32
+priv const SEAT: bloodshot.V3 = bloodshot.V3 { x: 7.9, y: 0.0, z: 0.0 }
+/// Top edge of the page and its distance in front of the chest, in body space.
+priv const EDGE: f32 = -2.9
+priv const FRONT: f32 = 8.6
+/// The page leans a little to one side.
+priv const TILT: f32 = -0.025
+
+/// A hand that holds the edge, the fingers in front of the page.
+priv fn hold(chest: bloodshot.Transform3D, side: f32) -> bloodshot.body.Arm fails { bloodshot.Error } {
+    bloodshot.body.Arm.reach(chest, bloodshot.body.shoulder(side), v(7.0 * side, -12.0, 1.0)
+        bloodshot.body.hand_at(v(4.5 * side, EDGE + 0.42, FRONT - 0.15), v(-0.08 * side, -0.45, 1.0), v(0.0, 1.0, 0.45)), 0.42)?
+}
+
+priv fn peeking() -> bloodshot.body.Pose fails { bloodshot.Error } {
+    let chest = bloodshot.body.bent(0.0, 0.10)
+    bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.10, -0.06, -0.28), arms: [hold(chest, 1.0)?, hold(chest, -1.0)?] }
+}
+
+@derive(Copy)
+priv struct Page {
+    pose: bloodshot.body.Pose
+    figure: bloodshot.figure.Figure
+    shirt: bloodshot.MeshId
+    collar: bloodshot.MeshId
+    arms: bloodshot.MeshId
+    page: bloodshot.MeshId
+    panel: bloodshot.MeshId
+}
+
+impl bloodshot.Painter for Page {
+    fn draw(p: Page, _sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("Cover", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
+        let eye = v(0.0, -1.6, 74.0)
+        let target = v(0.0, -2.9, 0.0)
+        stage.scene3d.begin(
+            bloodshot.Camera3D { eye, target, focus_distance: eye.sub(target).length(), fov_y_deg: 13.0 }
+            bloodshot.Trace3D { spp: 256u32, bounces: 6u32, sample_key: .Some(17u64), environment: v(0.0080, 0.0076, 0.0076) }
+        )
+        let room = bloodshot.Transform3D.at(SEAT)
+        p.figure.place(mut stage.scene3d, room.compose(p.pose.head), .Beauty)
+        stage.scene3d.instance(p.shirt, room, bloodshot.body.shirt_material())
+        stage.scene3d.instance(p.collar, room.compose(p.pose.chest), bloodshot.body.shirt_material())
+        stage.scene3d.instance(p.arms, room, bloodshot.figure.skin_material())
+        stage.scene3d.instance(p.page, bloodshot.Transform3D.at(v(0.0, EDGE - 6.2, FRONT)).compose(bloodshot.body.tilted(TILT)), bloodshot.desk.matte(bloodshot.desk.CREAM))
+        let face = SEAT.add(v(0.0, 0.0, 0.0))
+        bloodshot.figure.light(mut stage.scene3d, p.panel, v(-14.0, 8.0, 34.0), v(0.0, -8.0, 0.0), 12.0, v(2.5, 1.75, 1.2))
+        bloodshot.figure.light(mut stage.scene3d, p.panel, v(-14.0, 8.0, -18.0), face, 7.0, v(12.0, 4.8, 1.3))
+        bloodshot.figure.light(mut stage.scene3d, p.panel, v(30.0, 8.0, -16.0), face, 7.0, v(9.0, 3.6, 0.95))
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {})
+    }
+}
+
+priv fn study() -> bloodshot.Scene<Page> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let pose = peeking()?
+    let rig = Page {
+        pose
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED, true)?
+        shirt: g.add(bloodshot.figure.mesh(bloodshot.body.Shirt { pose }, v(-8.6, -18.0, -5.4), v(8.6, -1.0, 7.4), 0.04)?)
+        collar: g.add(bloodshot.body.collar()?)
+        arms: g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-9.5, -13.0, -3.0), v(9.5, 0.5, 12.0), 0.03)?)
+        page: g.add(bloodshot.desk.slab(v(13.7, 6.4, 0.16), 0.14, 0.05)?)
+        panel: g.add(bloodshot.Mesh3D.panel())
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Night")
+    seq.seek(bloodshot.ms(50))
+    bloodshot.Scene<Page> {
+        title: "Cover", duration_ns: bloodshot.ms(50), rig, geometry: move g, audio: []
+        spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(WIDTH_PX), bloodshot.EvenPx(HEIGHT_PX))
+        tl: seq.compile_timeline()?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

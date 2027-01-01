@@ -1,0 +1,57 @@
+/// Handbook. A standing book with the mark of the Agentic Engineering handbook on its cover.
+namespace bloodshot.handbook
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Half the size of the cover.
+priv const COVER: bloodshot.V3 = bloodshot.V3 { x: 2.9, y: 3.8, z: 0.20 }
+/// Height of the middle of the book.
+priv const UP: f32 = 3.8
+
+/// A slash and the three bars of an E, leaning forward, in the units of the logo: 120 wide and 100 tall.
+@derive(Copy)
+priv struct Mark {}
+impl bloodshot.SdfField for Mark {
+    fn dist(_m: Mark, p: bloodshot.V3) -> f32 {
+        let q = v(p.x - 0.44 * p.y, p.y, p.z)
+        let slash = bloodshot.sdf_round_box(q.sub(v(-1.30, 0.0, 0.0)), v(0.30, 1.50, 0.20), 0.13)
+        let best = slash
+        for i in 0..3 {
+            let long = [0.78f32, 0.84f32, 1.02f32][i]
+            let bar = q.sub(v(-0.62 + long, 1.2 - 1.2 * i.to_f32(), 0.0))
+            best = std.f32.min(best, bloodshot.sdf_round_box(bar, v(long, 0.30, 0.20), 0.13))
+        }
+        best * 0.8
+    }
+}
+
+/// The front cover swings open on the spine and closes again, while the book hops.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    let hop = bloodshot.Transform3D.at(v(0.0, 0.7 * bloodshot.studio.hop(t, 0.06, 0.30) + 0.25 * bloodshot.studio.hop(t, 0.78, 0.92), 0.0))
+    if part < 3 { return hop }
+    let open = -0.95 * bloodshot.figure.step(0.16, 0.42, t) * bloodshot.figure.step(0.86, 0.62, t)
+    let hinge = v(-COVER.x, 0.0, 0.75)
+    hop.compose(bloodshot.figure.turned(open, hinge)).compose(bloodshot.Transform3D.at(hinge.mul(-1.0)))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let cover = g.add(bloodshot.desk.slab(COVER, 0.19, 0.04)?)
+    let spine = g.add(bloodshot.desk.slab(v(0.22, COVER.y, 0.95), 0.20, 0.04)?)
+    let pages = g.add(bloodshot.desk.slab(v(2.62, 3.5, 0.62), 0.14, 0.04)?)
+    let mark = g.add(bloodshot.figure.mesh(Mark {}, v(-2.6, -1.7, -0.3), v(2.6, 1.7, 0.3), 0.025)?)
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: cover, at: bloodshot.Transform3D.at(v(0.0, UP, -0.75)), albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: spine, at: bloodshot.Transform3D.at(v(-COVER.x, UP, 0.0)), albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: pages, at: bloodshot.Transform3D.at(v(0.02, UP, 0.0)), albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: cover, at: bloodshot.Transform3D.at(v(0.0, UP, 0.75)), albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: mark, at: bloodshot.Transform3D.at(v(0.0, UP + 0.1, 0.98)), albedo: bloodshot.desk.CREAM })
+    bloodshot.studio.film("Handbook", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.6, 0.0), units: 12.2, yaw: 0.42 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}
