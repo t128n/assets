@@ -15,6 +15,9 @@
 | opencode-shelves | <img src="shelves/shelves.png" width="120" alt="Shelf of message cards"> | [shelves.blood](shelves/shelves.blood) |
 | opencode-concise | <img src="concise/concise.png" width="120" alt="Speech bubble in a clamp"> | [concise.blood](concise/concise.blood) |
 | torbit | <img src="torbit/torbit.png" width="120" alt="Ringed planet with a window in orbit"> | [torbit.blood](torbit/torbit.blood) |
+| Handbook icon | <img src="handbook/handbook.png" width="120" alt="Orange book with a slash and three bars on the cover"> | [handbook.blood](handbook/handbook.blood) |
+| Cover for articles and talks, 1200×630 | <img src="cover/cover.png" width="360" alt="The character peeks over a large blank page"> | [cover.blood](cover/cover.blood) |
+| Stickers: thumbs up, wave, think, facepalm, cheer | <img src="stickers/thumbs-up.png" width="72" alt="Thumbs up"> <img src="stickers/wave.png" width="72" alt="Wave"> <img src="stickers/think.png" width="72" alt="Think"> <img src="stickers/facepalm.png" width="72" alt="Facepalm"> <img src="stickers/cheer.png" width="72" alt="Cheer"> | [stickers.blood](stickers/stickers.blood) |
 
 ![Portrait from the front, three-quarter, side and back](portrait/turnaround.png)
 
@@ -37,6 +40,7 @@ The first run downloads a pinned Bloodshot version and its toolchain into `.bloo
 ```sh
 ./scripts/animate.sh           # all animations: <name>/<name>-hover.webp and notfound/notfound-loop.webp
 ./scripts/animate.sh torbit    # one of them
+./scripts/stickers.sh          # the stickers: stickers/<mood>.png
 ./scripts/web.sh               # everything a site embeds, writes web/
 ```
 

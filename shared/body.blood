@@ -34,9 +34,10 @@ priv fn arc(p: bloodshot.V3, a: bloodshot.V3, b: bloodshot.V3, c: bloodshot.V3, 
 // ── Pose ────────────────────────────────────────────────────────────────────
 
 /// One arm in desk space. In hand space +Z runs along the fingers, +Y is the back of the
-/// hand and `thumb` is the side of the thumb. `curl` goes from typing (0) to a fist (1).
+/// hand and `thumb` is the side of the thumb. `curl` goes from typing (0) to a fist (1), and
+/// `hitch` stretches the thumb away from the hand.
 @derive(Copy)
-pub struct Arm { pub shoulder: bloodshot.V3, pub elbow: bloodshot.V3, pub hand: bloodshot.Transform3D, pub thumb: f32, pub curl: f32 }
+pub struct Arm { pub shoulder: bloodshot.V3, pub elbow: bloodshot.V3, pub hand: bloodshot.Transform3D, pub thumb: f32, pub curl: f32, pub hitch: f32 = 0.0 }
 
 /// One leg. Both legs share it, mirrored at x = 0.
 @derive(Copy)
@@ -130,7 +131,7 @@ pub fn local(t: bloodshot.Transform3D, p: bloodshot.V3) -> bloodshot.V3 {
 pub fn Arm.within(a: Arm, t: bloodshot.Transform3D) -> Arm {
     let turn = bloodshot.Transform3D { x: t.x, y: t.y, z: t.z, origin: v(0.0, 0.0, 0.0) }
     let hand = bloodshot.Transform3D { x: local(turn, a.hand.x), y: local(turn, a.hand.y), z: local(turn, a.hand.z), origin: local(t, a.hand.origin) }
-    Arm { shoulder: local(t, a.shoulder), elbow: local(t, a.elbow), hand, thumb: a.thumb, curl: a.curl }
+    Arm { shoulder: local(t, a.shoulder), elbow: local(t, a.elbow), hand, thumb: a.thumb, curl: a.curl, hitch: a.hitch }
 }
 
 // ── Fields ──────────────────────────────────────────────────────────────────
@@ -145,7 +146,7 @@ priv fn finger(p: bloodshot.V3, root: bloodshot.V3, bend: bloodshot.V3, long: f3
 }
 
 /// A flat palm that narrows to the wrist, four fingers of uneven length and an angled thumb.
-priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
+priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32, hitch: f32) -> f32 {
     let q = v(p.x * thumb, p.y, p.z)
     let wide = 0.80 + 0.13 * bloodshot.figure.step(-0.9, 0.6, q.z)
     let out = bloodshot.figure.blob(v(q.x / wide, q.y, q.z + 0.05), v(1.0, 0.36, 1.05), 2.7) * 0.85
@@ -158,8 +159,8 @@ priv fn hand(p: bloodshot.V3, thumb: f32, curl: f32) -> f32 {
         out = bloodshot.sdf_smin_cubic(out, finger(q, root, bend, long), 0.09)
     }
     let base = v(0.48, -0.10, -0.55)
-    let joint = v(1.12, -0.24, 0.16).lerp(v(1.02, -0.46, 0.30), curl)
-    let tip = v(1.36, -0.34, 0.86).lerp(v(0.50, -0.92, 0.86), curl)
+    let joint = v(1.12, -0.24, 0.16).lerp(v(1.02, -0.46, 0.30), curl).lerp(v(1.20, -0.20, 0.10), hitch)
+    let tip = v(1.36, -0.34, 0.86).lerp(v(0.50, -0.92, 0.86), curl).lerp(v(2.10, -0.16, 0.20), hitch)
     let digit = bloodshot.sdf_smin_cubic(limb(q, base, joint, 0.36, 0.26), limb(q, joint, tip, 0.26, 0.20), 0.08)
     bloodshot.sdf_smin_cubic(out, digit, 0.24)
 }
@@ -173,7 +174,7 @@ priv fn arm(a: Arm, p: bloodshot.V3) -> f32 {
     let upper = limb(p, a.shoulder.lerp(from, 0.45), from, 1.34, 1.18)
     let fore = limb(p, to, wrist, 0.85, 0.66)
     let tube = std.f32.min(std.f32.min(upper, fore), arc(p, from, a.elbow, to, 1.18, 0.85))
-    bloodshot.sdf_smin_cubic(tube, HAND * hand(local(a.hand, p).mul(1.0 / HAND), a.thumb, a.curl), 0.60)
+    bloodshot.sdf_smin_cubic(tube, HAND * hand(local(a.hand, p).mul(1.0 / HAND), a.thumb, a.curl, a.hitch), 0.60)
 }
 
 @derive(Copy)

@@ -1,0 +1,125 @@
+/// Stickers. The character in five moods, one for each view, without floor or shadow.
+/// `scripts/stickers.sh` cuts them out with a cream edge.
+namespace bloodshot.stickers
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Thumbs up, wave, think, facepalm and cheer.
+priv const VIEWS: u64 = 5
+priv const SIZE_PX: u32 = 1024u32
+/// Where the shirt ends, in body space.
+priv const WAIST: f32 = -11.4
+/// Far above the studio floor, so no shadow reaches the frame.
+priv const HIGH: f32 = 80.0
+
+/// Hand on the hip, mirrored by the sign of `side`.
+priv fn akimbo(chest: bloodshot.Transform3D, side: f32) -> bloodshot.body.Arm fails { bloodshot.Error } {
+    bloodshot.body.Arm.reach(chest, bloodshot.body.shoulder(side), v(10.0 * side, -9.0, -2.0)
+        bloodshot.body.hand_at(v(4.5 * side, -10.2, 2.4), v(-0.75 * side, -0.25, 0.6), v(0.6 * side, 0.2, 0.8)), 1.0)?
+}
+
+/// Arm raised with a fist.
+priv fn raised(chest: bloodshot.Transform3D, side: f32) -> bloodshot.body.Arm fails { bloodshot.Error } {
+    bloodshot.body.Arm.reach(chest, bloodshot.body.shoulder(side), v(11.0 * side, -4.0, 0.5)
+        bloodshot.body.hand_at(v(6.3 * side, 3.4, 1.6), v(-0.12 * side, 1.0, 0.05), v(0.0, 0.0, -1.0)), 1.0)?
+}
+
+priv fn mood(view: u64) -> bloodshot.body.Pose fails { bloodshot.Error } {
+    let right = bloodshot.body.shoulder(-1.0)
+    let left = bloodshot.body.shoulder(1.0)
+    if view == 0 {
+        let chest = bloodshot.body.bent(-0.04, 0.05)
+        let up = bloodshot.body.Arm.reach(chest, right, v(-8.0, -12.0, 1.0)
+            bloodshot.body.hand_at(v(-4.4, -5.2, 6.6), v(0.45, 0.05, 1.0), v(-1.0, 0.0, 0.45)), 1.0)?
+        bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, -0.10, 0.0, 0.10), arms: [akimbo(chest, 1.0)?, bloodshot.body.Arm { hitch: 1.0, ..up }] }
+    } else if view == 1 {
+        let chest = bloodshot.body.bent(0.05, 0.03)
+        let wave = bloodshot.body.Arm.reach(chest, right, v(-11.0, -9.0, 1.0)
+            bloodshot.body.hand_at(v(-7.4, 0.6, 2.6), v(-0.22, 1.0, 0.0), v(0.0, 0.0, -1.0)), 0.0)?
+        bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.12, 0.0, 0.0), arms: [akimbo(chest, 1.0)?, bloodshot.body.Arm { hitch: 0.6, ..wave }] }
+    } else if view == 2 {
+        let chest = bloodshot.body.bent(0.03, 0.08)
+        // One arm across the front carries the elbow of the other.
+        let across = bloodshot.body.Arm.reach(chest, left, v(9.0, -12.0, 2.0)
+            bloodshot.body.hand_at(v(-1.6, -9.6, 4.9), v(-1.0, 0.05, 0.05), v(0.0, 0.2, 1.0)), 0.25)?
+        let chin = bloodshot.body.Arm.reach(chest, right, v(-5.0, -14.0, 7.0)
+            bloodshot.body.hand_at(v(-1.0, -3.0, 4.7), v(0.35, 1.0, -0.15), v(-0.35, 0.0, 1.0)), 0.9)?
+        bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.14, -0.10, -0.25), arms: [across, chin] }
+    } else if view == 3 {
+        let chest = bloodshot.body.bent(0.0, 0.10)
+        let palm = bloodshot.body.Arm.reach(chest, right, v(-9.0, -7.0, 5.0)
+            bloodshot.body.hand_at(v(-1.0, -0.2, 6.1), v(0.85, 1.0, -0.10), v(0.0, 0.1, 1.0)), 0.10)?
+        bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.06, 0.24, 0.0), arms: [akimbo(chest, 1.0)?, palm] }
+    } else {
+        let chest = bloodshot.body.bent(0.0, -0.04)
+        bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, -0.08, -0.14, 0.0), arms: [raised(chest, 1.0)?, raised(chest, -1.0)?] }
+    }
+}
+
+@derive(Copy)
+priv struct Sheet {
+    poses: [bloodshot.body.Pose; 5]
+    figure: bloodshot.figure.Figure
+    shirts: [bloodshot.MeshId; 5]
+    arms: [bloodshot.MeshId; 5]
+    collar: bloodshot.MeshId
+    panel: bloodshot.MeshId
+    floor: bloodshot.MeshId
+}
+
+impl bloodshot.Painter for Sheet {
+    fn draw(s: Sheet, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("Stickers", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
+        let pass = bloodshot.studio.pass_at(sample.frame, VIEWS)
+        let i = sample.frame % VIEWS
+        let pose = s.poses[i]
+        let middle = v(0.0, HIGH - 3.0, 0.0)
+        bloodshot.studio.begin(mut stage, pass, middle, 20.5, 0.03)
+        let yaw = [0.22f32, 0.10f32, 0.24f32, 0.16f32, 0.0f32][i]
+        let aside = [0.0f32, 1.2f32, 0.0f32, 0.0f32, 0.0f32][i]
+        let root = bloodshot.figure.turned(yaw, v(aside, HIGH, 0.0))
+        let shirt = bloodshot.studio.finish(pass, bloodshot.body.shirt_material())
+        s.figure.blink(if i == 3 { 0.0 } else { 1.0 }).place(mut stage.scene3d, root.compose(pose.head), pass)
+        stage.scene3d.instance(s.shirts[i], root, shirt)
+        stage.scene3d.instance(s.collar, root.compose(pose.chest), shirt)
+        stage.scene3d.instance(s.arms[i], root, bloodshot.studio.finish(pass, bloodshot.figure.skin_material()))
+        bloodshot.studio.light(mut stage, pass, s.panel, s.floor, middle)
+    }
+}
+
+priv fn study() -> bloodshot.Scene<Sheet> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let poses = [mood(0)?; 5]
+    let shirts = [bloodshot.MeshId { index: 0u32 }; 5]
+    let arms = [bloodshot.MeshId { index: 0u32 }; 5]
+    for i in 0..VIEWS {
+        let pose = mood(i)?
+        poses[i] = pose
+        shirts[i] = g.add(bloodshot.figure.mesh(bloodshot.body.Bust { shirt: bloodshot.body.Shirt { pose }, floor: WAIST }, v(-10.5, -11.7, -5.4), v(10.5, 1.0, 8.0), 0.045)?)
+        arms[i] = g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-11.5, -13.0, -4.5), v(11.5, 6.5, 10.5), 0.035)?)
+    }
+    let rig = Sheet {
+        poses
+        figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED, true)?
+        shirts
+        arms
+        collar: g.add(bloodshot.body.collar()?)
+        panel: g.add(bloodshot.Mesh3D.panel())
+        floor: g.add(bloodshot.studio.floor()?)
+    }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Passes")
+    seq.seek(bloodshot.ms(250))
+    bloodshot.Scene<Sheet> {
+        title: "Stickers", duration_ns: bloodshot.ms(250), rig, geometry: move g, audio: []
+        spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(SIZE_PX), bloodshot.EvenPx(SIZE_PX))
+        tl: seq.compile_timeline()?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

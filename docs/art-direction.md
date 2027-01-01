@@ -45,7 +45,7 @@ For a change to the character:
 1. Change one thing at a time and render a draft of the avatar.
 2. Look at it from all sides, for example with `./scripts/render.sh --draft avatar 72` for the back. Frames 48 to 95 are one full turn.
 3. Show the draft beside the committed image and wait for approval.
-4. Render every scene with a body: avatar, card, header, 404 page, writing and portrait, with `portrait/turnaround.png` from frames 218, 188, 158 and 98. Then run `./scripts/animate.sh avatar notfound` and `./scripts/web.sh`.
+4. Render every scene with a body: avatar, card, header, 404 page, writing, cover and portrait, with `portrait/turnaround.png` from frames 218, 188, 158 and 98. Then run `./scripts/stickers.sh`, `./scripts/animate.sh avatar notfound` and `./scripts/web.sh`.
 
 ## X header
 
