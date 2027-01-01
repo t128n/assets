@@ -1,11 +1,11 @@
-/// Stickers. The character in five moods, one for each view, without floor or shadow.
+/// Stickers. The character in eight moods, one for each view, without floor or shadow.
 /// `scripts/stickers.sh` cuts them out with a cream edge.
 namespace bloodshot.stickers
 
 priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 
-/// Thumbs up, wave, think, facepalm and cheer.
-priv const VIEWS: u64 = 5
+/// Thumbs up, wave, think, facepalm, cheer, ship it, looks good to me and it is on fire.
+priv const VIEWS: u64 = 8
 priv const SIZE_PX: u32 = 1024u32
 /// Where the shirt ends, in body space.
 priv const WAIST: f32 = -11.4
@@ -50,18 +50,123 @@ priv fn mood(view: u64) -> bloodshot.body.Pose fails { bloodshot.Error } {
         let palm = bloodshot.body.Arm.reach(chest, right, v(-9.0, -7.0, 5.0)
             bloodshot.body.hand_at(v(-1.0, -0.2, 6.1), v(0.85, 1.0, -0.10), v(0.0, 0.1, 1.0)), 0.10)?
         bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.06, 0.24, 0.0), arms: [akimbo(chest, 1.0)?, palm] }
+    } else if view == 5 {
+        // A rocket lifts off from the open palm.
+        let chest = bloodshot.body.bent(0.05, 0.02)
+        let palm = bloodshot.body.Arm.reach(chest, right, v(-9.0, -12.0, 1.0)
+            bloodshot.body.hand_at(v(-6.3, -4.6, 5.4), v(-0.25, 0.10, 1.0), v(0.0, -1.0, 0.10)), 0.10)?
+        bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.08, -0.06, -0.30), arms: [akimbo(chest, 1.0)?, palm] }
+    } else if view == 6 {
+        let chest = bloodshot.body.bent(-0.03, 0.04)
+        let sign = bloodshot.body.Arm.reach(chest, right, v(-9.0, -12.0, 1.0)
+            bloodshot.body.hand_at(v(-5.6, -5.2, 5.6), v(0.35, 0.10, 1.0), v(-1.0, 0.0, 0.35)), 0.95)?
+        bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, -0.08, 0.0, 0.05), arms: [akimbo(chest, 1.0)?, sign] }
+    } else if view == 7 {
+        let chest = bloodshot.body.bent(0.0, 0.05)
+        let mug = bloodshot.body.Arm.reach(chest, left, v(8.0, -12.0, 2.0)
+            bloodshot.body.hand_at(v(4.0, -6.4, 6.6), v(-0.45, 0.1, 1.0), v(1.0, 0.0, 0.45)), 0.42)?
+        bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, 0.10, 0.0, 0.0), arms: [mug, akimbo(chest, -1.0)?] }
     } else {
         let chest = bloodshot.body.bent(0.0, -0.04)
         bloodshot.body.Pose { chest, head: bloodshot.body.nod(chest, -0.08, -0.14, 0.0), arms: [raised(chest, 1.0)?, raised(chest, -1.0)?] }
     }
 }
 
+/// Props stand on their origin, along +Y.
+@derive(Copy)
+priv enum Form { Hull, Nose, Fins, Flame, Stick, Disc, Check }
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        let r = std.f32.sqrt(p.x * p.x + p.z * p.z)
+        match f {
+            .Hull => bloodshot.sdf_smax_cubic(bloodshot.figure.blob(p.sub(v(0.0, 1.7, 0.0)), v(1.05, 2.9, 1.05), 2.0), -p.y, 0.25)
+            // The tip of the hull, a little thicker.
+            .Nose => bloodshot.sdf_smax_cubic(bloodshot.figure.blob(p.sub(v(0.0, 1.7, 0.0)), v(1.11, 2.98, 1.11), 2.0), 3.1 - p.y, 0.12)
+            .Fins => {
+                let a = 2.0 * std.f32.PI / 3.0
+                let turn = std.f32.atan2(p.x, p.z)
+                let w = turn - a * std.f32.round(turn / a)
+                let q = v(r * std.f32.cos(w), p.y, r * std.f32.sin(w))
+                bloodshot.body.limb(v(q.x, q.y, 1.3 * q.z), v(0.85, 1.0, 0.0), v(1.55, 0.05, 0.0), 0.30, 0.24)
+            }
+            // A drop with a bent tip.
+            .Flame => {
+                let q = v(p.x - 0.22 * std.f32.sin(1.5 * p.y), p.y, p.z)
+                // A ball below, narrowing evenly to the tip.
+                let t = ui.clamp01((p.y - 1.0) / 2.6)
+                let wide = bloodshot.figure.mix(1.0, 0.07, bloodshot.figure.mix(t, bloodshot.figure.step(0.0, 1.0, t), 0.35))
+                (q.sub(v(0.0, 1.0 + 2.6 * t, 0.0)).length() - wide) * 0.75
+            }
+            .Stick => bloodshot.body.limb(p, v(0.0, -1.4, 0.0), v(0.0, 3.0, 0.0), 0.24, 0.24)
+            // Facing +Z.
+            .Disc => bloodshot.sdf_round_box(v(std.f32.sqrt(p.x * p.x + p.y * p.y), p.z, 0.0), v(2.15, 0.28, 1.0), 0.24)
+            .Check => {
+                let a = bloodshot.body.limb(p, v(-0.95, 0.0, 0.0), v(-0.25, -0.75, 0.0), 0.27, 0.27)
+                std.f32.min(a, bloodshot.body.limb(p, v(-0.25, -0.75, 0.0), v(1.05, 0.85, 0.0), 0.27, 0.27))
+            }
+        }
+    }
+}
+
+@derive(Copy)
+priv struct Props {
+    hull: bloodshot.MeshId
+    nose: bloodshot.MeshId
+    fins: bloodshot.MeshId
+    flame: bloodshot.MeshId
+    stick: bloodshot.MeshId
+    disc: bloodshot.MeshId
+    check: bloodshot.MeshId
+    mug: bloodshot.MeshId
+}
+
+/// A flame with a lighter core in front.
+priv fn flame(p: Props, mut s: bloodshot.Scene3D, pass: bloodshot.studio.Pass, at: bloodshot.Transform3D, size: f32) {
+    let big = at.scaled(size, size, size)
+    s.instance(p.flame, big, bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.ORANGE)))
+    let core = big.compose(bloodshot.Transform3D.at(v(0.0, 0.05, 0.62))).scaled(0.58, 0.58, 0.58)
+    s.instance(p.flame, core, bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.CREAM)))
+}
+
+/// What belongs to the mood, in body space.
+priv fn props(p: Props, mut s: bloodshot.Scene3D, pass: bloodshot.studio.Pass, view: u64, root: bloodshot.Transform3D, pose: bloodshot.body.Pose) {
+    let cream = bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.CREAM))
+    let rust = bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.RUST))
+    let orange = bloodshot.studio.finish(pass, bloodshot.desk.matte(bloodshot.desk.ORANGE))
+    if view == 5 {
+        let pad = pose.arms[1].hand.origin.add(v(-0.2, 2.9, 0.5))
+        let rocket = root.compose(bloodshot.Transform3D.at(pad)).compose(bloodshot.body.tilted(0.16))
+        s.instance(p.hull, rocket, cream)
+        s.instance(p.nose, rocket, rust)
+        s.instance(p.fins, rocket, rust)
+        flame(p, mut s, pass, rocket.compose(bloodshot.Transform3D.at(v(0.0, 0.35, 0.0))).compose(bloodshot.body.tilted(std.f32.PI)), 0.72)
+    } else if view == 6 {
+        let hand = pose.arms[1].hand
+        let up = bloodshot.Transform3D.at(hand.point(v(0.0, -0.55, 0.72))).compose(bloodshot.body.tilted(0.17))
+        let sign = root.compose(up)
+        s.instance(p.stick, sign, rust)
+        let disc = sign.compose(bloodshot.Transform3D.at(v(0.0, 4.6, 0.0)))
+        s.instance(p.disc, disc, orange)
+        s.instance(p.check, disc.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.30))), cream)
+    } else if view == 7 {
+        let grip = pose.arms[0].hand.point(v(0.0, -1.5, 0.55))
+        s.instance(p.mug, root.compose(bloodshot.figure.turned(3.5, grip.sub(v(0.0, 1.1, 0.0)))), cream)
+        // Tall flames behind the character and small ones in front.
+        let spots = [
+            v(-6.4, 2.5, -2.5), v(-4.0, 3.4, -5.0), v(4.0, 3.4, -5.0), v(6.4, 2.5, -2.5)
+            v(-5.0, 1.25, 4.4), v(-1.9, 0.95, 5.4), v(1.4, 1.20, 5.6), v(4.6, 1.0, 5.0)
+        ]
+        for at in spots { flame(p, mut s, pass, root.compose(bloodshot.Transform3D.at(v(at.x, WAIST + 0.2, at.z))), at.y) }
+    }
+}
+
 @derive(Copy)
 priv struct Sheet {
-    poses: [bloodshot.body.Pose; 5]
+    props: Props
+    poses: [bloodshot.body.Pose; 8]
     figure: bloodshot.figure.Figure
-    shirts: [bloodshot.MeshId; 5]
-    arms: [bloodshot.MeshId; 5]
+    shirts: [bloodshot.MeshId; 8]
+    arms: [bloodshot.MeshId; 8]
     collar: bloodshot.MeshId
     panel: bloodshot.MeshId
     floor: bloodshot.MeshId
@@ -75,23 +180,24 @@ impl bloodshot.Painter for Sheet {
         let pose = s.poses[i]
         let middle = v(0.0, HIGH - 3.0, 0.0)
         bloodshot.studio.begin(mut stage, pass, middle, 20.5, 0.03)
-        let yaw = [0.22f32, 0.10f32, 0.24f32, 0.16f32, 0.0f32][i]
-        let aside = [0.0f32, 1.2f32, 0.0f32, 0.0f32, 0.0f32][i]
+        let yaw = [0.22f32, 0.10f32, 0.24f32, 0.16f32, 0.0f32, 0.10f32, 0.20f32, -0.12f32][i]
+        let aside = [0.0f32, 1.2f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32][i]
         let root = bloodshot.figure.turned(yaw, v(aside, HIGH, 0.0))
         let shirt = bloodshot.studio.finish(pass, bloodshot.body.shirt_material())
         s.figure.blink(if i == 3 { 0.0 } else { 1.0 }).place(mut stage.scene3d, root.compose(pose.head), pass)
         stage.scene3d.instance(s.shirts[i], root, shirt)
         stage.scene3d.instance(s.collar, root.compose(pose.chest), shirt)
         stage.scene3d.instance(s.arms[i], root, bloodshot.studio.finish(pass, bloodshot.figure.skin_material()))
+        props(s.props, mut stage.scene3d, pass, i, root, pose)
         bloodshot.studio.light(mut stage, pass, s.panel, s.floor, middle)
     }
 }
 
 priv fn study() -> bloodshot.Scene<Sheet> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let poses = [mood(0)?; 5]
-    let shirts = [bloodshot.MeshId { index: 0u32 }; 5]
-    let arms = [bloodshot.MeshId { index: 0u32 }; 5]
+    let poses = [mood(0)?; 8]
+    let shirts = [bloodshot.MeshId { index: 0u32 }; 8]
+    let arms = [bloodshot.MeshId { index: 0u32 }; 8]
     for i in 0..VIEWS {
         let pose = mood(i)?
         poses[i] = pose
@@ -99,6 +205,16 @@ priv fn study() -> bloodshot.Scene<Sheet> needs { std.tasks.Tasks } fails { bloo
         arms[i] = g.add(bloodshot.figure.mesh(bloodshot.body.Arms { pose }, v(-11.5, -13.0, -4.5), v(11.5, 6.5, 10.5), 0.035)?)
     }
     let rig = Sheet {
+        props: Props {
+            hull: g.add(bloodshot.figure.mesh(Form.Hull, v(-1.3, -0.2, -1.3), v(1.3, 4.9, 1.3), 0.03)?)
+            nose: g.add(bloodshot.figure.mesh(Form.Nose, v(-1.3, 2.9, -1.3), v(1.3, 4.9, 1.3), 0.025)?)
+            fins: g.add(bloodshot.figure.mesh(Form.Fins, v(-2.0, -0.4, -2.0), v(2.0, 1.5, 2.0), 0.025)?)
+            flame: g.add(bloodshot.figure.mesh(Form.Flame, v(-1.5, -0.2, -1.2), v(1.5, 3.9, 1.2), 0.025)?)
+            stick: g.add(bloodshot.figure.mesh(Form.Stick, v(-0.4, -1.8, -0.4), v(0.4, 3.4, 0.4), 0.025)?)
+            disc: g.add(bloodshot.figure.mesh(Form.Disc, v(-2.4, -2.4, -0.5), v(2.4, 2.4, 0.5), 0.03)?)
+            check: g.add(bloodshot.figure.mesh(Form.Check, v(-1.4, -1.2, -0.4), v(1.5, 1.3, 0.4), 0.02)?)
+            mug: g.add(bloodshot.desk.mug()?)
+        }
         poses
         figure: bloodshot.figure.Figure.sculpt(mut g, bloodshot.figure.FITTED, true)?
         shirts
@@ -109,9 +225,9 @@ priv fn study() -> bloodshot.Scene<Sheet> needs { std.tasks.Tasks } fails { bloo
     }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Passes")
-    seq.seek(bloodshot.ms(250))
+    seq.seek(bloodshot.ms(400))
     bloodshot.Scene<Sheet> {
-        title: "Stickers", duration_ns: bloodshot.ms(250), rig, geometry: move g, audio: []
+        title: "Stickers", duration_ns: bloodshot.ms(400), rig, geometry: move g, audio: []
         spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(SIZE_PX), bloodshot.EvenPx(SIZE_PX))
         tl: seq.compile_timeline()?
     }

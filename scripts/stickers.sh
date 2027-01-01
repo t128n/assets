@@ -9,7 +9,7 @@ CREAM='#f6ead8'
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-moods=(thumbs-up wave think facepalm cheer) # the views of stickers.blood, in order
+moods=(thumbs-up wave think facepalm cheer ship-it lgtm on-fire) # the views of stickers.blood, in order
 
 "$root/scripts/render.sh" stickers
 for i in "${!moods[@]}"; do
