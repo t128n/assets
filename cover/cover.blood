@@ -13,10 +13,10 @@ priv const FRONT: f32 = 8.6
 /// The page leans a little to one side.
 priv const TILT: f32 = -0.025
 
-/// A hand that holds the edge, the fingers in front of the page.
+/// A hand that holds the edge: the palm stays behind the page and only the fingers hook over it.
 priv fn hold(chest: bloodshot.Transform3D, side: f32) -> bloodshot.body.Arm fails { bloodshot.Error } {
     bloodshot.body.Arm.reach(chest, bloodshot.body.shoulder(side), v(7.0 * side, -12.0, 1.0)
-        bloodshot.body.hand_at(v(4.5 * side, EDGE + 0.42, FRONT - 0.15), v(-0.08 * side, -0.45, 1.0), v(0.0, 1.0, 0.45)), 0.42)?
+        bloodshot.body.hand_at(v(4.4 * side, EDGE - 0.74, FRONT - 0.58), v(-0.10 * side, 1.0, 0.30), v(0.0, 0.30, -1.0)), 0.66)?
 }
 
 priv fn peeking() -> bloodshot.body.Pose fails { bloodshot.Error } {
