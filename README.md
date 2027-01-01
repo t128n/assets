@@ -17,7 +17,7 @@
 | torbit | <img src="torbit/torbit.png" width="120" alt="Ringed planet with a window in orbit"> | [torbit.blood](torbit/torbit.blood) |
 | Handbook icon | <img src="handbook/handbook.png" width="120" alt="Orange book with a slash and three bars on the cover"> | [handbook.blood](handbook/handbook.blood) |
 | Cover for articles and talks, 1200×630 | <img src="cover/cover.png" width="360" alt="The character peeks over a large blank page"> | [cover.blood](cover/cover.blood) |
-| Stickers: thumbs up, wave, think, facepalm, cheer | <img src="stickers/thumbs-up.png" width="72" alt="Thumbs up"> <img src="stickers/wave.png" width="72" alt="Wave"> <img src="stickers/think.png" width="72" alt="Think"> <img src="stickers/facepalm.png" width="72" alt="Facepalm"> <img src="stickers/cheer.png" width="72" alt="Cheer"> | [stickers.blood](stickers/stickers.blood) |
+| Stickers: thumbs up, wave, think, facepalm, cheer, ship it, looks good to me, on fire | <img src="stickers/thumbs-up.png" width="72" alt="Thumbs up"> <img src="stickers/wave.png" width="72" alt="Wave"> <img src="stickers/think.png" width="72" alt="Think"> <img src="stickers/facepalm.png" width="72" alt="Facepalm"> <img src="stickers/cheer.png" width="72" alt="Cheer"> <img src="stickers/ship-it.png" width="72" alt="Ship it"> <img src="stickers/lgtm.png" width="72" alt="Looks good to me"> <img src="stickers/on-fire.png" width="72" alt="On fire"> | [stickers.blood](stickers/stickers.blood) |
 
 ![Portrait from the front, three-quarter, side and back](portrait/turnaround.png)
 
