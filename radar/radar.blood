@@ -1,0 +1,72 @@
+/// Radar. A scope with a sweep and four blips: a template for a tech radar.
+namespace bloodshot.radar
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Angle of the sweep at rest, counterclockwise from +X.
+priv const REST: f32 = 1.9
+/// Angle and distance from the middle of each blip, in the order the sweep meets them.
+priv const BLIPS: [(f32, f32); 4] = [(0.95, 2.7), (-0.45, 1.9), (-1.75, 2.75), (-2.95, 1.75)]
+
+/// The scope faces +Z round its own middle.
+@derive(Copy)
+priv enum Form { Rim, Face, Ring, Sweep, Foot }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        let r = std.f32.sqrt(p.x * p.x + p.y * p.y)
+        match f {
+            .Rim => bloodshot.sdf_round_box(v(r - 4.25, p.z, 0.0), v(0.5, 0.75, 1.0), 0.34)
+            .Face => std.f32.max(r - 4.2, std.f32.abs(p.z) - 0.3)
+            .Ring => bloodshot.sdf_round_box(v(r - 2.3, p.z, 0.0), v(0.13, 0.13, 1.0), 0.12)
+            // An arm along +X from a round hub, with a wedge that trails behind it.
+            .Sweep => {
+                let arm = bloodshot.body.limb(p, v(0.0, 0.0, 0.1), v(3.5, 0.0, 0.1), 0.24, 0.24)
+                let hub = v(p.x, p.y, p.z * 1.4).length() - 0.6
+                let wedge = std.f32.max(-p.y, p.y * 0.84 - p.x * 0.54)
+                let sheet = bloodshot.sdf_smax_cubic(std.f32.max(wedge, r - 3.5), std.f32.abs(p.z) - 0.08, 0.06)
+                std.f32.min(bloodshot.sdf_smin_cubic(arm, hub, 0.2), sheet)
+            }
+            .Foot => bloodshot.sdf_round_box(p, v(2.4, 0.55, 1.5), 0.4)
+        }
+    }
+}
+
+priv fn dial() -> bloodshot.Transform3D { bloodshot.Transform3D.at(v(0.0, 5.3, 0.0)).pitch(-0.16) }
+
+/// The sweep goes round once, and each blip jumps as it passes. `motion` places all of them.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    if part < 4 { return bloodshot.Transform3D {} }
+    if part == 4 { return dial().compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.48))).compose(bloodshot.body.tilted(REST - 2.0 * std.f32.PI * t)) }
+    let (angle, far) = BLIPS[part - 5]
+    let met = (REST - angle) / (2.0 * std.f32.PI)
+    let jump = bloodshot.studio.pulse(t, met - 0.03, met + 0.19)
+    let size = 1.0 + 0.35 * jump
+    dial().compose(bloodshot.Transform3D.at(v(far * std.f32.cos(angle), far * std.f32.sin(angle), 0.55 + 0.9 * jump))).scaled(size, size, size)
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let rim = g.add(bloodshot.figure.mesh(Form.Rim, v(-5.0, -5.0, -0.9), v(5.0, 5.0, 0.9), 0.045)?)
+    let face = g.add(bloodshot.figure.mesh(Form.Face, v(-4.4, -4.4, -0.5), v(4.4, 4.4, 0.5), 0.05)?)
+    let ring = g.add(bloodshot.figure.mesh(Form.Ring, v(-2.6, -2.6, -0.2), v(2.6, 2.6, 0.2), 0.025)?)
+    let foot = g.add(bloodshot.figure.mesh(Form.Foot, v(-2.6, -0.7, -1.7), v(2.6, 0.7, 1.7), 0.04)?)
+    let sweep = g.add(bloodshot.figure.mesh(Form.Sweep, v(-0.8, -0.8, -0.6), v(3.9, 3.6, 0.6), 0.025)?)
+    let blip = g.add(bloodshot.Mesh3D.sphere(0.56, 4))
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: rim, at: dial(), albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: face, at: dial(), albedo: bloodshot.desk.COAL })
+    parts.push(bloodshot.studio.Part { mesh: ring, at: dial().compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.3))), albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: foot, at: bloodshot.Transform3D.at(v(0.0, 0.55, 0.3)), albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: sweep, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.RUST })
+    let tones = [bloodshot.desk.CREAM, bloodshot.desk.ORANGE, bloodshot.desk.CREAM, bloodshot.desk.ORANGE]
+    for i in 0..4 { parts.push(bloodshot.studio.Part { mesh: blip, at: bloodshot.Transform3D {}, albedo: tones[i] }) }
+    bloodshot.studio.film("Radar", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.9, 0.0), units: 12.8, yaw: -0.38 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}
