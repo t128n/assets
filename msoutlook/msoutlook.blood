@@ -1,0 +1,76 @@
+/// Msoutlook. An envelope sealed with a prompt: Outlook for agents and the command line.
+namespace bloodshot.msoutlook
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Half the size of the envelope.
+priv const PAPER: bloodshot.V3 = bloodshot.V3 { x: 4.5, y: 3.0, z: 0.65 }
+/// Axis of the flap, at the back of the top edge.
+priv const HINGE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 5.95, z: -0.35 }
+
+@derive(Copy)
+priv enum Form { Flap, Seal, Prompt, Lines }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        match f {
+            // A triangle that hangs from y = 0.
+            .Flap => {
+                let side = (std.f32.abs(p.x) * 0.80 - p.y - 3.65) * 0.78
+                let tri = bloodshot.sdf_smax_cubic(side, p.y, 0.5)
+                bloodshot.sdf_smax_cubic(tri, std.f32.abs(p.z) - 0.2, 0.2)
+            }
+            .Seal => bloodshot.sdf_cylinder(p, v(0.0, 0.0, -0.1), v(0.0, 0.0, 0.1), 1.35) - 0.16
+            // A chevron and a bar.
+            .Prompt => {
+                let up = bloodshot.body.limb(p, v(-0.72, 0.52, 0.0), v(-0.12, 0.0, 0.0), 0.17, 0.17)
+                let down = bloodshot.body.limb(p, v(-0.72, -0.52, 0.0), v(-0.12, 0.0, 0.0), 0.17, 0.17)
+                std.f32.min(std.f32.min(up, down), bloodshot.body.limb(p, v(0.15, -0.52, 0.0), v(0.75, -0.52, 0.0), 0.17, 0.17))
+            }
+            .Lines => {
+                let a = bloodshot.body.limb(p, v(-2.5, 0.5, 0.0), v(2.5, 0.5, 0.0), 0.24, 0.24)
+                std.f32.min(a, bloodshot.body.limb(p, v(-2.5, -0.6, 0.0), v(0.8, -0.6, 0.0), 0.24, 0.24))
+            }
+        }
+    }
+}
+
+/// The flap swings over the top, the letter pops up and sinks, and the flap closes.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    let bump = bloodshot.studio.pulse(t, 0.84, 1.0)
+    let body = bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.02 * bump, 1.0 - 0.04 * bump, 1.0))
+    if part == 0 { return body }
+    if part < 3 {
+        let up = bloodshot.figure.step(0.22, 0.42, t) - bloodshot.figure.step(0.56, 0.74, t)
+        return body.compose(bloodshot.Transform3D.at(v(0.0, 2.7 * up, 0.0)))
+    }
+    let open = bloodshot.figure.step(0.02, 0.28, t) - bloodshot.figure.step(0.68, 0.94, t)
+    // It slides down behind the envelope as it opens, so that no gap shows.
+    body.compose(bloodshot.Transform3D.at(HINGE.add(v(0.0, -1.1 * open, 0.0)))).pitch(-2.95 * open).compose(bloodshot.Transform3D.at(HINGE.mul(-1.0)))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let paper = g.add(bloodshot.desk.slab(PAPER, 0.4, 0.04)?)
+    let letter = g.add(bloodshot.desk.slab(v(3.8, 2.5, 0.14), 0.12, 0.03)?)
+    let lines = g.add(bloodshot.figure.mesh(Form.Lines, v(-2.9, -1.0, -0.3), v(2.9, 0.9, 0.3), 0.02)?)
+    let flap = g.add(bloodshot.figure.mesh(Form.Flap, v(-4.8, -3.9, -0.3), v(4.8, 0.2, 0.3), 0.03)?)
+    let seal = g.add(bloodshot.figure.mesh(Form.Seal, v(-1.6, -1.6, -0.35), v(1.6, 1.6, 0.35), 0.025)?)
+    let prompt = g.add(bloodshot.figure.mesh(Form.Prompt, v(-1.0, -0.8, -0.25), v(1.0, 0.8, 0.25), 0.015)?)
+    let front = v(0.0, 2.0 * PAPER.y - 0.05, PAPER.z + 0.1)
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: paper, at: bloodshot.Transform3D.at(v(0.0, PAPER.y, 0.0)), albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: letter, at: bloodshot.Transform3D.at(v(0.0, PAPER.y, 0.05)), albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: lines, at: bloodshot.Transform3D.at(v(0.0, PAPER.y + 1.2, 0.10)), albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: flap, at: bloodshot.Transform3D.at(front), albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: seal, at: bloodshot.Transform3D.at(front.add(v(0.0, -2.9, 0.25))), albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: prompt, at: bloodshot.Transform3D.at(front.add(v(0.0, -2.9, 0.50))), albedo: bloodshot.desk.CREAM })
+    bloodshot.studio.film("Msoutlook", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.2, 0.0), units: 12.9, yaw: -0.36 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

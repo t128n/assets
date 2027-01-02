@@ -1,0 +1,47 @@
+/// Workspace. A folder with three sections: one fixed layout for repositories, resources and scratch files.
+namespace bloodshot.workspace
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Back of the folder with a tab at the top left, standing on y = 0.
+@derive(Copy)
+priv struct Back {}
+impl bloodshot.SdfField for Back {
+    fn dist(_b: Back, p: bloodshot.V3) -> f32 {
+        let sheet = bloodshot.sdf_round_box(p.sub(v(0.0, 3.0, 0.0)), v(4.6, 3.0, 0.3), 0.28)
+        let tab = bloodshot.sdf_round_box(p.sub(v(-2.8, 6.2, 0.0)), v(1.8, 1.4, 0.3), 0.28)
+        bloodshot.sdf_smin_cubic(sheet, tab, 0.3)
+    }
+}
+
+/// The sections pop up one after the other, and the front of the folder gives way.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    if part == 0 { return bloodshot.Transform3D {} }
+    if part == 4 { return bloodshot.Transform3D {}.pitch(0.10 * bloodshot.studio.pulse(t, 0.02, 0.94)) }
+    let from = 0.06 + 0.15 * (part - 1).to_f32()
+    bloodshot.Transform3D.at(v(0.0, 1.5 * bloodshot.studio.pulse(t, from, from + 0.52), 0.0))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let back = g.add(bloodshot.figure.mesh(Back {}, v(-4.8, -0.2, -0.5), v(4.8, 7.8, 0.5), 0.04)?)
+    let sheet = g.add(bloodshot.desk.slab(v(4.0, 2.7, 0.20), 0.18, 0.035)?)
+    let front = g.add(bloodshot.desk.slab(v(4.6, 2.35, 0.34), 0.3, 0.04)?)
+    let tones = [bloodshot.desk.CREAM, bloodshot.desk.RUST, bloodshot.desk.CREAM]
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: back, at: bloodshot.Transform3D.at(v(0.0, 0.0, -1.05)), albedo: bloodshot.desk.ORANGE })
+    for i in 0..3 {
+        // Each one stands lower and further right than the one behind it.
+        let n = i.to_f32()
+        parts.push(bloodshot.studio.Part { mesh: sheet, at: bloodshot.Transform3D.at(v(0.15 * n, 4.1 - 0.7 * n, -0.55 + 0.45 * n)), albedo: tones[i] })
+    }
+    parts.push(bloodshot.studio.Part { mesh: front, at: bloodshot.Transform3D.at(v(0.0, 2.3, 0.95)).pitch(0.14), albedo: bloodshot.desk.ORANGE })
+    bloodshot.studio.film("Workspace", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.6, 0.0), units: 12.8, yaw: -0.40 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

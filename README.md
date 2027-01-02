@@ -21,6 +21,14 @@
 | tabletop | <img src="tabletop/tabletop.png" width="120" alt="Two cards and a die"> | [tabletop.blood](tabletop/tabletop.blood) |
 | tiles | <img src="tiles/tiles.png" width="120" alt="Board of four tiles, the last about to drop in"> | [tiles.blood](tiles/tiles.blood) |
 | theobromine | <img src="theobromine/theobromine.png" width="120" alt="Chocolate bar with one open eye"> | [theobromine.blood](theobromine/theobromine.blood) |
+| msoutlook-mcp | <img src="msoutlook/msoutlook.png" width="120" alt="Envelope sealed with a command prompt"> | [msoutlook.blood](msoutlook/msoutlook.blood) |
+| tech-radar-template | <img src="radar/radar.png" width="120" alt="Round radar with a sweep and four blips"> | [radar.blood](radar/radar.blood) |
+| pele-x | <img src="pele/pele.png" width="120" alt="Three blocks joined by a forked pipe"> | [pele.blood](pele/pele.blood) |
+| starlight-material-theme | <img src="material/material.png" width="120" alt="Paint roller on a page"> | [material.blood](material/material.blood) |
+| skills | <img src="skills/skills.png" width="120" alt="Toolbox with a hammer, a screwdriver and a spanner"> | [skills.blood](skills/skills.blood) |
+| prompts | <img src="prompts/prompts.png" width="120" alt="Toolbox with speech bubbles and a pencil"> | [prompts.blood](prompts/prompts.blood) |
+| conventional-workflows | <img src="workflows/workflows.png" width="120" alt="Gear with a check mark"> | [workflows.blood](workflows/workflows.blood) |
+| conventional-workspace | <img src="workspace/workspace.png" width="120" alt="Folder with three sections"> | [workspace.blood](workspace/workspace.blood) |
 | Handbook icon | <img src="handbook/handbook.png" width="120" alt="Orange book with a slash and three bars on the cover"> | [handbook.blood](handbook/handbook.blood) |
 | Cover for articles and talks, 1200×630 | <img src="cover/cover.png" width="360" alt="The character peeks over a large blank page"> | [cover.blood](cover/cover.blood) |
 | Stickers: thumbs up, wave, think, facepalm, cheer, ship it, looks good to me, on fire | <img src="stickers/thumbs-up.png" width="72" alt="Thumbs up"> <img src="stickers/wave.png" width="72" alt="Wave"> <img src="stickers/think.png" width="72" alt="Think"> <img src="stickers/facepalm.png" width="72" alt="Facepalm"> <img src="stickers/cheer.png" width="72" alt="Cheer"> <img src="stickers/ship-it.png" width="72" alt="Ship it"> <img src="stickers/lgtm.png" width="72" alt="Looks good to me"> <img src="stickers/on-fire.png" width="72" alt="On fire"> | [stickers.blood](stickers/stickers.blood) |

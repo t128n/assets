@@ -1,0 +1,57 @@
+/// Prompts. The toolbox of skills, packed with speech bubbles and a pencil: prompts for coding agents.
+namespace bloodshot.prompts
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+@derive(Copy)
+priv enum Form { Bubble, Dots, Pencil, Tip }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        match f {
+            // The tail runs down into the box.
+            .Bubble => {
+                let body = bloodshot.sdf_round_box(p, v(1.75, 1.3, 0.42), 0.4)
+                bloodshot.sdf_smin_cubic(body, bloodshot.body.limb(p, v(0.3, -1.0, 0.0), v(-0.5, -2.5, 0.0), 0.42, 0.14), 0.3)
+            }
+            .Dots => v(std.f32.abs(std.f32.abs(p.x) - 0.42) - 0.42, p.y, p.z).length() - 0.27
+            .Pencil => bloodshot.sdf_cylinder(p, v(0.0, -2.9, 0.0), v(0.0, 1.5, 0.0), 0.52) - 0.08
+            .Tip => bloodshot.body.limb(p, v(0.0, 1.45, 0.0), v(0.0, 2.5, 0.0), 0.56, 0.12)
+        }
+    }
+}
+
+/// The bubbles and the pencil hop out one by one and drop back in.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    if part < 2 { return bloodshot.toolbox.give(t) }
+    // Each of the three is two parts.
+    bloodshot.toolbox.hopping((part - 2) / 2, t)
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let parts = Vec.new<bloodshot.studio.Part>()
+    bloodshot.toolbox.tote(mut g, mut parts, bloodshot.desk.RUST)?
+    let bubble = g.add(bloodshot.figure.mesh(Form.Bubble, v(-1.9, -2.8, -0.6), v(1.9, 1.5, 0.6), 0.03)?)
+    let dots = g.add(bloodshot.figure.mesh(Form.Dots, v(-1.2, -0.4, -0.4), v(1.2, 0.4, 0.4), 0.015)?)
+    let pencil = g.add(bloodshot.figure.mesh(Form.Pencil, v(-0.75, -3.2, -0.75), v(0.75, 1.8, 0.75), 0.025)?)
+    let tip = g.add(bloodshot.figure.mesh(Form.Tip, v(-0.7, 0.8, -0.7), v(0.7, 2.8, 0.7), 0.02)?)
+    let words = bloodshot.Transform3D.at(v(0.0, 0.0, 0.42))
+    let left = bloodshot.Transform3D.at(v(-2.0, 5.3, 1.1)).compose(bloodshot.body.tilted(0.10))
+    let pen = bloodshot.Transform3D.at(v(0.35, 4.7, 0.95)).compose(bloodshot.body.tilted(-0.05))
+    let right = bloodshot.Transform3D.at(v(2.3, 4.5, 1.1)).compose(bloodshot.body.tilted(-0.10)).scaled(0.85, 0.85, 0.85)
+    parts.push(bloodshot.studio.Part { mesh: bubble, at: left, albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: dots, at: left.compose(words), albedo: bloodshot.desk.COAL })
+    parts.push(bloodshot.studio.Part { mesh: pencil, at: pen, albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: tip, at: pen, albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: bubble, at: right, albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: dots, at: right.compose(words), albedo: bloodshot.desk.CREAM })
+    bloodshot.studio.film("Prompts", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.8, 0.0), units: 12.8, yaw: -0.42 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}
