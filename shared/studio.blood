@@ -79,20 +79,36 @@ pub fn stretched(pivot: bloodshot.V3, by: bloodshot.V3) -> bloodshot.Transform3D
     bloodshot.Transform3D.at(pivot).scaled(by.x, by.y, by.z).compose(bloodshot.Transform3D.at(pivot.mul(-1.0)))
 }
 
+/// Cord of radius `r` along the quartic Bezier curve through the control points `c`.
+pub fn cord(p: bloodshot.V3, c: [bloodshot.V3; 5], r: f32) -> f32 {
+    let best: f32 = 1.0e9
+    let from = c[0]
+    for i in 1..33 {
+        let t = i.to_f32() / 32.0
+        let s = 1.0 - t
+        let to = c[0].mul(s * s * s * s).add(c[1].mul(4.0 * s * s * s * t)).add(c[2].mul(6.0 * s * s * t * t))
+            .add(c[3].mul(4.0 * s * t * t * t)).add(c[4].mul(t * t * t * t))
+        best = std.f32.min(best, bloodshot.body.limb(p, from, to, r, r))
+        from = to
+    }
+    best
+}
+
 // ── Models ──────────────────────────────────────────────────────────────────
 
+/// One mesh of a model. `piece` names what it belongs to: everything of one piece moves together.
 @derive(Copy)
-pub struct Part { pub mesh: bloodshot.MeshId, pub at: bloodshot.Transform3D, pub albedo: bloodshot.V3 }
+pub struct Part<P> { pub mesh: bloodshot.MeshId, pub at: bloodshot.Transform3D, pub albedo: bloodshot.V3, pub piece: P }
 
 /// Views of a model: view 0 is the still, and all of them are one loop of its hover animation.
 pub const VIEWS: u64 = 32
 
 /// A clay object made of plain parts, standing on y = 0.
-pub struct Model {
-    pub parts: Vec<Part>
-    /// Where part `i` moves at time `t` of the loop, on top of its resting place. `t` runs from
-    /// 0 to 1, and at 0 every part rests.
-    pub motion: fn(u64, f32) -> bloodshot.Transform3D
+pub struct Model<P> {
+    pub parts: Vec<Part<P>>
+    /// The space of a piece at time `t` of the loop, in which its parts keep their place. `t` runs
+    /// from 0 to 1, and the loop ends where it starts.
+    pub motion: fn(P, f32) -> bloodshot.Transform3D
     /// Middle of the frame.
     pub middle: bloodshot.V3
     /// Scene units across the frame.
@@ -101,12 +117,12 @@ pub struct Model {
     pub yaw: f32
 }
 
-pub struct Shoot { priv model: Model, priv panel: bloodshot.MeshId, priv floor: bloodshot.MeshId }
+pub struct Shoot<P> { priv model: Model<P>, priv panel: bloodshot.MeshId, priv floor: bloodshot.MeshId }
 
 priv const MODEL_PX: u32 = 768u32
 
-impl bloodshot.Painter for Shoot {
-    fn draw(s: Shoot, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+impl<P: std.Copy> bloodshot.Painter for Shoot<P> {
+    fn draw(s: Shoot<P>, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
         view.stack("Model", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v => () }
         let pass = pass_at(sample.frame, VIEWS)
         let t = (sample.frame % VIEWS).to_f32() / VIEWS.to_f32()
@@ -116,19 +132,19 @@ impl bloodshot.Painter for Shoot {
         let motion = m.motion
         for i in 0..m.parts.len() {
             let p = m.parts[i]
-            stage.scene3d.instance(p.mesh, turn.compose(motion(i, t)).compose(p.at), finish(pass, bloodshot.desk.matte(p.albedo)))
+            stage.scene3d.instance(p.mesh, turn.compose(motion(p.piece, t)).compose(p.at), finish(pass, bloodshot.desk.matte(p.albedo)))
         }
         light(mut stage, pass, s.panel, s.floor, m.middle)
     }
 }
 
 /// The three passes of `model`, `VIEWS` frames each.
-pub fn film(title: str, move model: Model, move g: bloodshot.Geometry3D) -> bloodshot.Scene<Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+pub fn film<P: std.Copy>(title: str, move model: Model<P>, move g: bloodshot.Geometry3D) -> bloodshot.Scene<Shoot<P>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let rig = Shoot { model: move model, panel: g.add(bloodshot.Mesh3D.panel()), floor: g.add(floor()?) }
     let seq = bloodshot.Seq.new()
     let _ = seq.beat("Passes")
     seq.seek(bloodshot.ms(1600))
-    bloodshot.Scene<Shoot> {
+    bloodshot.Scene<Shoot<P>> {
         title: title.clone(), duration_ns: bloodshot.ms(1600), rig: move rig, geometry: move g, audio: []
         spec: bloodshot.CanvasSpec.hd1080p60().with_size_px(bloodshot.EvenPx(MODEL_PX), bloodshot.EvenPx(MODEL_PX))
         tl: seq.compile_timeline()?

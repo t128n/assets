@@ -1,6 +1,6 @@
 # Bloodshot notes
 
-What the engine does that its signatures don't show. The pinned version is in [scripts/render.sh](../scripts/render.sh).
+What the engine does that its signatures don't show. The pinned version is in [scripts/build.sh](../scripts/build.sh).
 
 ## Light
 
@@ -30,7 +30,14 @@ What the engine does that its signatures don't show. The pinned version is in [s
 - `check.sh` runs the tests of `joint` when it checks several assets.
 - A head, a page or a torch can move without a new mesh. A moving arm needs its own mesh for each step, as in the avatar.
 
+## Linux
+
+- Without a GPU the engine traces on the CPU. A still takes minutes instead of seconds.
+- `BLOODSHOT_DENOISE=oidn` works only on a Mac. `scripts/stills.sh` runs the OIDN command line tool on the finished frames instead. It skips scenes with the character, because without the engine's guides OIDN smears the hair. The images differ from those of a Mac only in noise, which `check.sh` ignores.
+
 ## Blood
 
 - A closure that captures variables can't be stored in a `let`. Use a function.
+- `scope` is a reserved word.
+- A function type can't declare `needs` or `fails`, so each asset has its own `main`.
 - `priv` stops at the namespace. Anything an asset uses from `shared/` needs `pub`.

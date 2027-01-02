@@ -403,6 +403,9 @@ pub const STOCKY: Throat = Throat { girth: 1.90, reach: 5.9 }
 /// it stays there when the head lifts.
 pub const FITTED: Throat = Throat { girth: 1.68, reach: 4.4 }
 
+/// Ends inside the beard, for a head on its own.
+pub const NONE: Throat = Throat { girth: 1.40, reach: 2.6 }
+
 /// The head on a neck shaped by `throat`, with or without the headset.
 pub fn Figure.sculpt(mut g: bloodshot.Geometry3D, throat: Throat, wears_headset: bool) -> Figure needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let line = hairline()

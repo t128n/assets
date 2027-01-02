@@ -37,31 +37,34 @@ impl bloodshot.SdfField for Form {
     }
 }
 
-/// The tray slides home, the server takes the push, and the tray comes out again.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    let push = bloodshot.studio.pulse(t, 0.24, 0.46)
+@derive(Copy)
+priv enum Piece { Case, Tray }
+
+/// The tray draws back a little and slides home, the server takes the push, and the tray comes out again.
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
+    let push = bloodshot.studio.pulse(t, 0.26, 0.48)
     let case = bloodshot.Transform3D.at(v(0.0, 0.0, -0.35 * push)).compose(bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.03 * push, 1.0 + 0.04 * push, 1.0 - 0.07 * push)))
-    if part < 5 { return case }
-    let home = bloodshot.figure.step(0.02, 0.30, t) - bloodshot.figure.step(0.62, 0.94, t)
+    match piece { .Case => return case, .Tray => () }
+    let home = -0.10 * bloodshot.studio.pulse(t, 0.0, 0.16) + bloodshot.figure.step(0.08, 0.32, t) - bloodshot.figure.step(0.62, 0.94, t)
     case.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -OUT * home)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let case = g.add(bloodshot.figure.mesh(Form.Case, v(-3.7, -3.9, -2.5), v(3.7, 3.9, 2.5), 0.04)?)
     let tray = g.add(bloodshot.figure.mesh(Form.Tray, v(-3.0, -1.0, -3.4), v(3.0, 1.0, 0.2), 0.035)?)
     let lamp = g.add(bloodshot.Mesh3D.sphere(0.34, 4))
     let front = CASE.z - 0.25
     let middle = v(0.0, CASE.y, front + OUT)
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: case, at: bloodshot.Transform3D.at(v(0.0, CASE.y, 0.0)), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(v(0.0, CASE.y + 2.2, front)), albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(v(0.0, CASE.y - 2.2, front)), albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(v(1.9, CASE.y + 2.2, front)), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(v(1.9, CASE.y - 2.2, front)), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(middle), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(middle.add(v(1.9, 0.0, 0.0))), albedo: bloodshot.desk.RUST })
-    bloodshot.studio.film("Dep", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.3, 0.0), units: 12.2, yaw: 0.48 }, move g)?
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: case, at: bloodshot.Transform3D.at(v(0.0, CASE.y, 0.0)), albedo: bloodshot.desk.CREAM, piece: Piece.Case })
+    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(v(0.0, CASE.y + 2.2, front)), albedo: bloodshot.desk.COAL, piece: Piece.Case })
+    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(v(0.0, CASE.y - 2.2, front)), albedo: bloodshot.desk.COAL, piece: Piece.Case })
+    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(v(1.9, CASE.y + 2.2, front)), albedo: bloodshot.desk.CREAM, piece: Piece.Case })
+    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(v(1.9, CASE.y - 2.2, front)), albedo: bloodshot.desk.CREAM, piece: Piece.Case })
+    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(middle), albedo: bloodshot.desk.ORANGE, piece: Piece.Tray })
+    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(middle.add(v(1.9, 0.0, 0.0))), albedo: bloodshot.desk.RUST, piece: Piece.Tray })
+    bloodshot.studio.film("Dep", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.3, 0.0), units: 12.2, yaw: -0.46 }, move g)?
 }
 
 pub fn main() -> u8 {

@@ -7,7 +7,7 @@ priv const CHOCOLATE: bloodshot.V3 = bloodshot.V3 { x: 0.115, y: 0.034, z: 0.016
 
 /// Height of the middle of the bar, and the middle of the eye.
 priv const UP: f32 = 4.5
-priv const EYE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 6.3, z: 1.0 }
+priv const EYE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 6.75, z: 1.0 }
 priv const BALL: f32 = 1.65
 /// Turn of the eyelid when the eye is open.
 priv const OPEN: f32 = -0.62
@@ -35,7 +35,7 @@ impl bloodshot.SdfField for Form {
             // The lower half, with a wavy torn edge.
             .Wrapper => {
                 let sleeve = bloodshot.sdf_round_box(p.sub(v(0.0, -2.0, 0.0)), v(2.98, 2.75, 1.0), 0.35)
-                let edge = (p.y + 0.15 - 0.30 * std.f32.sin(p.x * 3.3)) * 0.7
+                let edge = (p.y + 0.45 - 0.24 * std.f32.sin(p.x * 3.3)) * 0.7
                 bloodshot.sdf_smax_cubic(sleeve, edge, 0.2)
             }
             // The upper half of a shell that fits the eyeball.
@@ -47,17 +47,20 @@ impl bloodshot.SdfField for Form {
     }
 }
 
+@derive(Copy)
+priv enum Piece { Bar, Lid }
+
 /// The eyelid droops as if to sleep, then the bar starts and the eye flies open.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
     let start = bloodshot.studio.pulse(t, 0.56, 0.80)
     let hop = bloodshot.Transform3D.at(v(0.0, 0.8 * bloodshot.studio.hop(t, 0.58, 0.78), 0.0))
         .compose(bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 - 0.03 * start, 1.0 + 0.05 * start, 1.0)))
-    if part != 5 { return hop }
+    match piece { .Bar => return hop, .Lid => () }
     let droop = 1.25 * bloodshot.figure.step(0.04, 0.46, t) * bloodshot.figure.step(0.62, 0.55, t) - 0.35 * bloodshot.studio.pulse(t, 0.58, 0.96)
     hop.compose(bloodshot.Transform3D.at(EYE)).pitch(OPEN + droop).compose(bloodshot.Transform3D {}.pitch(-OPEN)).compose(bloodshot.Transform3D.at(EYE.mul(-1.0)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let bar = g.add(bloodshot.figure.mesh(Form.Bar, v(-2.95, -4.7, -1.0), v(2.95, 4.7, 1.0), 0.035)?)
     let wrapper = g.add(bloodshot.figure.mesh(Form.Wrapper, v(-3.2, -5.0, -1.2), v(3.2, 0.5, 1.2), 0.035)?)
@@ -66,14 +69,14 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     let glint = g.add(bloodshot.figure.mesh(Form.Glint, v(-0.3, 0.1, 1.0), v(0.5, 0.9, 1.8), 0.015)?)
     let lid = g.add(bloodshot.figure.mesh(Form.Lid, v(-2.0, -0.2, -2.0), v(2.0, 2.0, 2.0), 0.03)?)
     let middle = bloodshot.Transform3D.at(v(0.0, UP + 0.25, 0.0))
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: bar, at: middle, albedo: CHOCOLATE })
-    parts.push(bloodshot.studio.Part { mesh: wrapper, at: middle, albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: ball, at: bloodshot.Transform3D.at(EYE), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: pupil, at: bloodshot.Transform3D.at(EYE), albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: glint, at: bloodshot.Transform3D.at(EYE), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: lid, at: bloodshot.Transform3D.at(EYE).pitch(OPEN), albedo: CHOCOLATE })
-    bloodshot.studio.film("Theobromine", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.5, 0.0), units: 12.6, yaw: -0.38 }, move g)?
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: bar, at: middle, albedo: CHOCOLATE, piece: Piece.Bar })
+    parts.push(bloodshot.studio.Part { mesh: wrapper, at: middle, albedo: bloodshot.desk.ORANGE, piece: Piece.Bar })
+    parts.push(bloodshot.studio.Part { mesh: ball, at: bloodshot.Transform3D.at(EYE), albedo: bloodshot.desk.CREAM, piece: Piece.Bar })
+    parts.push(bloodshot.studio.Part { mesh: pupil, at: bloodshot.Transform3D.at(EYE), albedo: bloodshot.desk.COAL, piece: Piece.Bar })
+    parts.push(bloodshot.studio.Part { mesh: glint, at: bloodshot.Transform3D.at(EYE), albedo: bloodshot.desk.CREAM, piece: Piece.Bar })
+    parts.push(bloodshot.studio.Part { mesh: lid, at: bloodshot.Transform3D.at(EYE).pitch(OPEN), albedo: CHOCOLATE, piece: Piece.Lid })
+    bloodshot.studio.film("Theobromine", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.65, 0.0), units: 12.4, yaw: -0.38 }, move g)?
 }
 
 pub fn main() -> u8 {

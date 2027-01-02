@@ -32,37 +32,41 @@ impl bloodshot.SdfField for Form {
 /// Space of the page: leaning back on its foot, face to the reader.
 priv fn lean() -> bloodshot.Transform3D { bloodshot.Transform3D.at(v(0.0, 3.55, 0.0)).pitch(0.78) }
 
+@derive(Copy)
+priv enum Piece { Page, Stripe, Roller }
+
 /// The old stripe sinks into the page, the roller hops to the top and rolls a new one down.
-/// `motion` places the stripe and the roller.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    if part < 2 { return bloodshot.Transform3D {} }
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
     let back = bloodshot.figure.step(0.08, 0.36, t)
     let roll = bloodshot.figure.step(0.42, 0.94, t)
     let z = REST + (TOP + 0.4 - REST) * (back - roll)
-    if part == 2 {
-        let fresh = t >= 0.40
-        let long = if fresh { (z - TOP) / (REST - TOP) } else { 1.0 }
-        let sunk = if fresh { 0.0 } else { bloodshot.figure.step(0.0, 0.16, t) }
-        return lean().compose(bloodshot.Transform3D.at(v(0.0, PAGE.y - 0.3 * sunk, TOP + long * (REST - TOP) * 0.5))).scaled(1.0, 1.0, long)
+    match piece {
+        .Page => bloodshot.Transform3D {}
+        .Stripe => {
+            let fresh = t >= 0.40
+            let long = if fresh { (z - TOP) / (REST - TOP) } else { 1.0 }
+            let sunk = if fresh { 0.0 } else { bloodshot.figure.step(0.0, 0.16, t) }
+            lean().compose(bloodshot.Transform3D.at(v(0.0, PAGE.y - 0.3 * sunk, TOP + long * (REST - TOP) * 0.5))).scaled(1.0, 1.0, long)
+        }
+        .Roller => lean().compose(bloodshot.Transform3D.at(v(0.0, PAGE.y + DRUM + 1.3 * bloodshot.studio.hop(t, 0.06, 0.38), z)))
     }
-    lean().compose(bloodshot.Transform3D.at(v(0.0, PAGE.y + DRUM + 1.3 * bloodshot.studio.hop(t, 0.06, 0.38), z)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let page = g.add(bloodshot.desk.slab(PAGE, 0.3, 0.04)?)
+    let page = g.add(bloodshot.desk.plate(v(PAGE.x, PAGE.z, PAGE.y), 0.7, 0.28, 0.04)?)
     let foot = g.add(bloodshot.desk.slab(v(1.7, 2.1, 0.35), 0.3, 0.04)?)
-    let stripe = g.add(bloodshot.desk.slab(v(2.1, 0.10, (REST - TOP) * 0.5), 0.09, 0.03)?)
+    let stripe = g.add(bloodshot.desk.slab(v(2.0, 0.10, (REST - TOP) * 0.5), 0.09, 0.03)?)
     let drum = g.add(bloodshot.figure.mesh(Form.Drum, v(-2.5, -1.2, -1.2), v(2.5, 1.2, 1.2), 0.035)?)
     let wire = g.add(bloodshot.figure.mesh(Form.Wire, v(-0.5, -0.5, -0.5), v(3.3, 1.7, 2.5), 0.025)?)
     let grip = g.add(bloodshot.figure.mesh(Form.Grip, v(-0.9, 0.5, 1.2), v(0.9, 3.0, 5.5), 0.03)?)
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: page, at: lean(), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: foot, at: bloodshot.Transform3D.at(v(0.0, 2.0, -2.7)).pitch(-0.35), albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: stripe, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: drum, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: wire, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: grip, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.RUST })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: page, at: lean().pitch(-0.5 * std.f32.PI), albedo: bloodshot.desk.CREAM, piece: Piece.Page })
+    parts.push(bloodshot.studio.Part { mesh: foot, at: bloodshot.Transform3D.at(v(0.0, 2.0, -2.7)).pitch(-0.35), albedo: bloodshot.desk.COAL, piece: Piece.Page })
+    parts.push(bloodshot.studio.Part { mesh: stripe, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.ORANGE, piece: Piece.Stripe })
+    parts.push(bloodshot.studio.Part { mesh: drum, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.ORANGE, piece: Piece.Roller })
+    parts.push(bloodshot.studio.Part { mesh: wire, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.COAL, piece: Piece.Roller })
+    parts.push(bloodshot.studio.Part { mesh: grip, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.RUST, piece: Piece.Roller })
     bloodshot.studio.film("Material", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.2, 3.7, 0.0), units: 13.0, yaw: -0.42 }, move g)?
 }
 

@@ -42,16 +42,19 @@ priv fn path(a: f32, lift: f32) -> bloodshot.V3 {
 /// Where the pane rests.
 priv const START: f32 = 1.049
 
+@derive(Copy)
+priv enum Piece { Planet, Pane }
+
 /// The pane makes one round behind the planet, slow at both ends.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    if part < 2 { return bloodshot.Transform3D {} }
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
+    match piece { .Planet => return bloodshot.Transform3D {}, .Pane => () }
     let turn = 2.0 * std.f32.PI * t - 0.85 * std.f32.sin(2.0 * std.f32.PI * t)
     let lift = bloodshot.figure.step(0.0, 0.36, turn) - bloodshot.figure.step(4.0, 6.1, turn)
     let ring = orbit()
     bloodshot.Transform3D.at(ring.point(path(START + turn, lift)).sub(ring.point(path(START, 0.0))))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let planet = g.add(bloodshot.Mesh3D.sphere(3.15, 6))
     let ring = g.add(bloodshot.figure.mesh(Form.Ring, v(-5.4, -0.3, -5.4), v(5.4, 0.3, 5.4), 0.04)?)
@@ -59,11 +62,11 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     let glass = g.add(bloodshot.desk.slab(v(1.35, 1.35, 0.08), 0.06, 0.03)?)
     // The pane passes in front of the ring at the right and faces the camera.
     let pane = bloodshot.Transform3D.at(orbit().point(v(3.9, 0.3, 5.1))).compose(bloodshot.body.tilted(-0.12))
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: planet, at: bloodshot.Transform3D.at(MIDDLE), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: ring, at: orbit(), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: sash, at: pane, albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: glass, at: pane, albedo: bloodshot.desk.CREAM })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: planet, at: bloodshot.Transform3D.at(MIDDLE), albedo: bloodshot.desk.ORANGE, piece: Piece.Planet })
+    parts.push(bloodshot.studio.Part { mesh: ring, at: orbit(), albedo: bloodshot.desk.CREAM, piece: Piece.Planet })
+    parts.push(bloodshot.studio.Part { mesh: sash, at: pane, albedo: bloodshot.desk.RUST, piece: Piece.Pane })
+    parts.push(bloodshot.studio.Part { mesh: glass, at: pane, albedo: bloodshot.desk.CREAM, piece: Piece.Pane })
     bloodshot.studio.film("Torbit", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.1, 0.0), units: 12.6, yaw: 0.0 }, move g)?
 }
 

@@ -13,11 +13,14 @@ impl bloodshot.SdfField for Form {
     fn dist(f: Form, p: bloodshot.V3) -> f32 {
         let r = std.f32.sqrt(p.x * p.x + p.y * p.y)
         match f {
-            // The edge swings between the root and the tip of the teeth.
+            // A disc and one block per tooth, folded round the axis.
             .Gear => {
-                let wave = std.f32.cos(TEETH * std.f32.atan2(p.y, p.x))
-                let edge = 3.65 + 1.0 * bloodshot.figure.step(-0.85, 0.10, wave)
-                bloodshot.sdf_smax_cubic((r - edge) * 0.5, std.f32.abs(p.z) - 0.95, 0.35)
+                let sector = 2.0 * std.f32.PI / TEETH
+                let angle = std.f32.atan2(p.y, p.x)
+                let fold = angle - sector * std.f32.floor(angle / sector + 0.5)
+                let q = v(r * std.f32.cos(fold), r * std.f32.sin(fold), 0.0)
+                let tooth = bloodshot.sdf_round_box(q.sub(v(3.65, 0.0, 0.0)), v(1.0, 0.95, 1.0), 0.30)
+                bloodshot.desk.extruded(bloodshot.sdf_smin_cubic(r - 3.7, tooth, 0.45), p.z, 0.95, 0.32)
             }
             .Plate => bloodshot.sdf_cylinder(p, v(0.0, 0.0, -0.1), v(0.0, 0.0, 0.1), 2.6) - 0.15
             .Check => {
@@ -28,26 +31,33 @@ impl bloodshot.SdfField for Form {
     }
 }
 
+@derive(Copy)
+priv enum Piece { Gear, Plate, Check }
+
 /// The gear turns on by two teeth, then the check mark jumps.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    if part == 0 {
-        let turn = 4.0 * std.f32.PI / TEETH * bloodshot.figure.step(0.04, 0.62, t)
-        return bloodshot.Transform3D.at(MIDDLE).compose(bloodshot.body.tilted(-turn)).compose(bloodshot.Transform3D.at(MIDDLE.mul(-1.0)))
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
+    match piece {
+        .Gear => {
+            let turn = 4.0 * std.f32.PI / TEETH * bloodshot.figure.step(0.04, 0.62, t)
+            bloodshot.Transform3D.at(MIDDLE).compose(bloodshot.body.tilted(-turn)).compose(bloodshot.Transform3D.at(MIDDLE.mul(-1.0)))
+        }
+        .Plate => bloodshot.Transform3D {}
+        .Check => {
+            let size = 1.0 - 0.15 * bloodshot.studio.pulse(t, 0.30, 0.64) + 0.22 * bloodshot.studio.pulse(t, 0.56, 0.90)
+            bloodshot.studio.stretched(MIDDLE.add(v(0.0, 0.0, 1.1)), v(size, size, size))
+        }
     }
-    if part == 1 { return bloodshot.Transform3D {} }
-    let size = 1.0 - 0.15 * bloodshot.studio.pulse(t, 0.30, 0.64) + 0.22 * bloodshot.studio.pulse(t, 0.56, 0.90)
-    bloodshot.studio.stretched(MIDDLE.add(v(0.0, 0.0, 1.1)), v(size, size, size))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let gear = g.add(bloodshot.figure.mesh(Form.Gear, v(-4.9, -4.9, -1.1), v(4.9, 4.9, 1.1), 0.045)?)
     let plate = g.add(bloodshot.figure.mesh(Form.Plate, v(-2.9, -2.9, -0.35), v(2.9, 2.9, 0.35), 0.035)?)
     let check = g.add(bloodshot.figure.mesh(Form.Check, v(-2.1, -1.8, -0.6), v(2.2, 1.8, 0.6), 0.025)?)
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: gear, at: bloodshot.Transform3D.at(MIDDLE), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: plate, at: bloodshot.Transform3D.at(MIDDLE.add(v(0.0, 0.0, 0.95))), albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: check, at: bloodshot.Transform3D.at(MIDDLE.add(v(0.0, 0.0, 1.3))), albedo: bloodshot.desk.CREAM })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: gear, at: bloodshot.Transform3D.at(MIDDLE), albedo: bloodshot.desk.ORANGE, piece: Piece.Gear })
+    parts.push(bloodshot.studio.Part { mesh: plate, at: bloodshot.Transform3D.at(MIDDLE.add(v(0.0, 0.0, 0.95))), albedo: bloodshot.desk.RUST, piece: Piece.Plate })
+    parts.push(bloodshot.studio.Part { mesh: check, at: bloodshot.Transform3D.at(MIDDLE.add(v(0.0, 0.0, 1.3))), albedo: bloodshot.desk.CREAM, piece: Piece.Check })
     bloodshot.studio.film("Workflows", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.5, 0.0), units: 12.4, yaw: -0.40 }, move g)?
 }
 

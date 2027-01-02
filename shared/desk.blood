@@ -66,6 +66,35 @@ pub fn slab(half: bloodshot.V3, round: f32, cell: f32) -> bloodshot.Mesh3D needs
     bloodshot.figure.mesh(Slab { half, round }, half.add(pad).mul(-1.0), half.add(pad), cell)?
 }
 
+/// Distance to a flat plate that faces +Z. `corner` rounds its outline and `round` its edges, so a thin plate can still have soft corners.
+pub fn plate_dist(p: bloodshot.V3, half: bloodshot.V3, corner: f32, round: f32) -> f32 {
+    let x = std.f32.abs(p.x) - half.x + corner
+    let y = std.f32.abs(p.y) - half.y + corner
+    let ox = std.f32.max(x, 0.0)
+    let oy = std.f32.max(y, 0.0)
+    extruded(std.f32.sqrt(ox * ox + oy * oy) + std.f32.min(std.f32.max(x, y), 0.0) - corner, p.z, half.z, round)
+}
+
+/// A flat shape given by its distance in the XY plane, made `2 * half` thick with edges rounded by `round`.
+pub fn extruded(flat: f32, z: f32, half: f32, round: f32) -> f32 {
+    let side = flat + round
+    let face = std.f32.abs(z) - half + round
+    let os = std.f32.max(side, 0.0)
+    let of = std.f32.max(face, 0.0)
+    std.f32.sqrt(os * os + of * of) + std.f32.min(std.f32.max(side, face), 0.0) - round
+}
+
+@derive(Copy)
+priv struct Plate { half: bloodshot.V3, corner: f32, round: f32 }
+impl bloodshot.SdfField for Plate {
+    fn dist(s: Plate, p: bloodshot.V3) -> f32 { plate_dist(p, s.half, s.corner, s.round) }
+}
+
+pub fn plate(half: bloodshot.V3, corner: f32, round: f32, cell: f32) -> bloodshot.Mesh3D needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let pad = v(cell, cell, cell).mul(2.0)
+    bloodshot.figure.mesh(Plate { half, corner, round }, half.add(pad).mul(-1.0), half.add(pad), cell)?
+}
+
 /// Lines of code as glowing pills in one of three tones. Text starts at +X, the reader's left.
 @derive(Copy)
 priv struct Code { tone: u64 }

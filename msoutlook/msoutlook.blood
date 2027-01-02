@@ -16,7 +16,7 @@ impl bloodshot.SdfField for Form {
         match f {
             // A triangle that hangs from y = 0.
             .Flap => {
-                let side = (std.f32.abs(p.x) * 0.80 - p.y - 3.65) * 0.78
+                let side = (std.f32.abs(p.x) * 0.80 - p.y - 3.40) * 0.78
                 let tri = bloodshot.sdf_smax_cubic(side, p.y, 0.5)
                 bloodshot.sdf_smax_cubic(tri, std.f32.abs(p.z) - 0.2, 0.2)
             }
@@ -35,21 +35,25 @@ impl bloodshot.SdfField for Form {
     }
 }
 
+@derive(Copy)
+priv enum Piece { Paper, Letter, Flap }
+
 /// The flap swings over the top, the letter pops up and sinks, and the flap closes.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
     let bump = bloodshot.studio.pulse(t, 0.84, 1.0)
     let body = bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.02 * bump, 1.0 - 0.04 * bump, 1.0))
-    if part == 0 { return body }
-    if part < 3 {
-        let up = bloodshot.figure.step(0.22, 0.42, t) - bloodshot.figure.step(0.56, 0.74, t)
-        return body.compose(bloodshot.Transform3D.at(v(0.0, 2.7 * up, 0.0)))
+    let up = bloodshot.figure.step(0.22, 0.42, t) - bloodshot.figure.step(0.56, 0.74, t)
+    match piece {
+        .Paper => return body
+        .Letter => return body.compose(bloodshot.Transform3D.at(v(0.0, 2.5 * up, 0.0)))
+        .Flap => ()
     }
     let open = bloodshot.figure.step(0.02, 0.28, t) - bloodshot.figure.step(0.68, 0.94, t)
     // It slides down behind the envelope as it opens, so that no gap shows.
-    body.compose(bloodshot.Transform3D.at(HINGE.add(v(0.0, -1.1 * open, 0.0)))).pitch(-2.95 * open).compose(bloodshot.Transform3D.at(HINGE.mul(-1.0)))
+    body.compose(bloodshot.Transform3D.at(HINGE.add(v(0.0, -1.1 * open * (2.0 - open), 0.0)))).pitch(-2.95 * open).compose(bloodshot.Transform3D.at(HINGE.mul(-1.0)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let paper = g.add(bloodshot.desk.slab(PAPER, 0.4, 0.04)?)
     let letter = g.add(bloodshot.desk.slab(v(3.8, 2.5, 0.14), 0.12, 0.03)?)
@@ -58,14 +62,14 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     let seal = g.add(bloodshot.figure.mesh(Form.Seal, v(-1.6, -1.6, -0.35), v(1.6, 1.6, 0.35), 0.025)?)
     let prompt = g.add(bloodshot.figure.mesh(Form.Prompt, v(-1.0, -0.8, -0.25), v(1.0, 0.8, 0.25), 0.015)?)
     let front = v(0.0, 2.0 * PAPER.y - 0.05, PAPER.z + 0.1)
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: paper, at: bloodshot.Transform3D.at(v(0.0, PAPER.y, 0.0)), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: letter, at: bloodshot.Transform3D.at(v(0.0, PAPER.y, 0.05)), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: lines, at: bloodshot.Transform3D.at(v(0.0, PAPER.y + 1.2, 0.10)), albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: flap, at: bloodshot.Transform3D.at(front), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: seal, at: bloodshot.Transform3D.at(front.add(v(0.0, -2.9, 0.25))), albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: prompt, at: bloodshot.Transform3D.at(front.add(v(0.0, -2.9, 0.50))), albedo: bloodshot.desk.CREAM })
-    bloodshot.studio.film("Msoutlook", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.2, 0.0), units: 12.9, yaw: -0.36 }, move g)?
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: paper, at: bloodshot.Transform3D.at(v(0.0, PAPER.y, 0.0)), albedo: bloodshot.desk.ORANGE, piece: Piece.Paper })
+    parts.push(bloodshot.studio.Part { mesh: letter, at: bloodshot.Transform3D.at(v(0.0, PAPER.y, 0.05)), albedo: bloodshot.desk.CREAM, piece: Piece.Letter })
+    parts.push(bloodshot.studio.Part { mesh: lines, at: bloodshot.Transform3D.at(v(0.0, PAPER.y + 1.2, 0.10)), albedo: bloodshot.desk.RUST, piece: Piece.Letter })
+    parts.push(bloodshot.studio.Part { mesh: flap, at: bloodshot.Transform3D.at(front), albedo: bloodshot.desk.CREAM, piece: Piece.Flap })
+    parts.push(bloodshot.studio.Part { mesh: seal, at: bloodshot.Transform3D.at(front.add(v(0.0, -2.7, 0.25))), albedo: bloodshot.desk.RUST, piece: Piece.Flap })
+    parts.push(bloodshot.studio.Part { mesh: prompt, at: bloodshot.Transform3D.at(front.add(v(0.0, -2.7, 0.50))), albedo: bloodshot.desk.CREAM, piece: Piece.Flap })
+    bloodshot.studio.film("Msoutlook", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.8, 0.0), units: 11.9, yaw: -0.36 }, move g)?
 }
 
 pub fn main() -> u8 {
