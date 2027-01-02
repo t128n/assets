@@ -1,0 +1,53 @@
+/// Pele. Three blocks joined by pipes: Mermaid diagrams for Astro and Markdown.
+namespace bloodshot.pele
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Half the size of a block, and where each one stands.
+priv const HALF: f32 = 1.65
+priv const AT: [bloodshot.V3; 3] = [
+    bloodshot.V3 { x: 0.0, y: 7.9, z: 0.0 }, bloodshot.V3 { x: -2.9, y: 1.65, z: 0.0 }, bloodshot.V3 { x: 2.9, y: 1.65, z: 0.0 }
+]
+
+/// One pipe down from the first block that forks to the other two.
+@derive(Copy)
+priv struct Pipes {}
+impl bloodshot.SdfField for Pipes {
+    fn dist(_f: Pipes, p: bloodshot.V3) -> f32 {
+        let q = v(std.f32.abs(p.x), p.y, p.z)
+        let stem = bloodshot.body.limb(q, v(0.0, 6.6, 0.0), v(0.0, 4.6, 0.0), 0.55, 0.55)
+        let arm = bloodshot.body.limb(q, v(0.0, 4.6, 0.0), v(2.9, 4.6, 0.0), 0.55, 0.55)
+        let drop = bloodshot.body.limb(q, v(2.9, 4.6, 0.0), v(2.9, 3.0, 0.0), 0.55, 0.55)
+        bloodshot.sdf_smin_cubic(stem, bloodshot.sdf_smin_cubic(arm, drop, 0.25), 0.25)
+    }
+}
+
+/// The blocks light up in order. A light shell waits inside each block and swells through its surface.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    if part == 0 { return bloodshot.Transform3D {} }
+    let i = (part - 1) % 3
+    let from = 0.04 + 0.22 * i.to_f32()
+    let lit = bloodshot.figure.step(from, from + 0.12, t) - bloodshot.figure.step(from + 0.26, from + 0.44, t)
+    let size = 1.0 + 0.09 * lit
+    let shell = if part < 4 { size } else { size * (0.94 + 0.09 * lit) }
+    bloodshot.studio.stretched(AT[i], v(shell, shell, shell))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let pipes = g.add(bloodshot.figure.mesh(Pipes {}, v(-3.6, 2.3, -0.7), v(3.6, 7.3, 0.7), 0.03)?)
+    let block = g.add(bloodshot.desk.slab(v(HALF, HALF, HALF), 0.45, 0.035)?)
+    let tones = [bloodshot.desk.RUST, bloodshot.desk.ORANGE, bloodshot.desk.ORANGE]
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: pipes, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.CREAM })
+    for i in 0..3 { parts.push(bloodshot.studio.Part { mesh: block, at: bloodshot.Transform3D.at(AT[i]), albedo: tones[i] }) }
+    for i in 0..3 { parts.push(bloodshot.studio.Part { mesh: block, at: bloodshot.Transform3D.at(AT[i]), albedo: v(0.92, 0.72, 0.48) }) }
+    bloodshot.studio.film("Pele", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.6, 0.0), units: 13.2, yaw: -0.45 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}
