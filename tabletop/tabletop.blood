@@ -1,0 +1,74 @@
+/// Tabletop. Two cards and a die: four games for the browser.
+namespace bloodshot.tabletop
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Half the size of the die, and the middle of it at rest.
+priv const DIE: f32 = 1.45
+priv const DIE_AT: bloodshot.V3 = bloodshot.V3 { x: 2.3, y: 1.45, z: 3.0 }
+
+@derive(Copy)
+priv enum Form { Suit, Pips }
+
+priv fn pip(p: bloodshot.V3, at: bloodshot.V3) -> f32 { p.sub(at).length() - 0.34 }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        match f {
+            // A diamond, facing +Z.
+            .Suit => {
+                let edge = (std.f32.abs(p.x) * 1.25 + std.f32.abs(p.y) - 1.5) * 0.62
+                bloodshot.sdf_smax_cubic(edge, std.f32.abs(p.z) - 0.14, 0.14)
+            }
+            // One on top, five in front and three on the right, sunk so that they barely stand out.
+            .Pips => {
+                let face = DIE - 0.22
+                let best = pip(p, v(0.0, face, 0.0))
+                for i in 0..3 {
+                    let s = 0.72 * (i.to_f32() - 1.0)
+                    best = std.f32.min(best, std.f32.min(pip(p, v(s, s, face)), pip(p, v(s, -s, face))))
+                    best = std.f32.min(best, pip(p, v(face, s, s)))
+                }
+                best
+            }
+        }
+    }
+}
+
+/// The die jumps and rolls over once, and the cards sway apart.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    if part < 3 {
+        let sway = 0.10 * bloodshot.studio.pulse(t, 0.05, 0.75)
+        return bloodshot.body.tilted(if part == 0 { sway } else { -sway })
+    }
+    let squash = 0.12 * bloodshot.studio.pulse(t, 0.0, 0.22) + 0.14 * bloodshot.studio.pulse(t, 0.66, 0.88)
+    let roll = 2.0 * std.f32.PI * bloodshot.figure.step(0.12, 0.70, t)
+    bloodshot.studio.stretched(v(DIE_AT.x, 0.0, DIE_AT.z), v(1.0 + 0.5 * squash, 1.0 - squash, 1.0 + 0.5 * squash))
+        .compose(bloodshot.Transform3D.at(DIE_AT.add(v(0.0, 3.0 * bloodshot.studio.hop(t, 0.12, 0.70), 0.0))))
+        .compose(bloodshot.body.tilted(-roll))
+        .compose(bloodshot.Transform3D.at(DIE_AT.mul(-1.0)))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let card = g.add(bloodshot.desk.slab(v(2.5, 3.6, 0.26), 0.24, 0.035)?)
+    let suit = g.add(bloodshot.figure.mesh(Form.Suit, v(-1.4, -1.7, -0.25), v(1.4, 1.7, 0.25), 0.02)?)
+    let die = g.add(bloodshot.desk.slab(v(DIE, DIE, DIE), 0.38, 0.03)?)
+    let pips = g.add(bloodshot.figure.mesh(Form.Pips, v(-1.7, -1.7, -1.7), v(1.7, 1.7, 1.7), 0.025)?)
+    let back = bloodshot.Transform3D.at(v(-1.6, 4.05, -0.6)).compose(bloodshot.body.tilted(0.20))
+    let front = bloodshot.Transform3D.at(v(0.9, 3.95, 0.3)).compose(bloodshot.body.tilted(-0.16))
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: card, at: back, albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: card, at: front, albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: suit, at: front.compose(bloodshot.Transform3D.at(v(-0.5, 0.9, 0.28))), albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: die, at: bloodshot.Transform3D.at(DIE_AT), albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: pips, at: bloodshot.Transform3D.at(DIE_AT), albedo: bloodshot.desk.CREAM })
+    bloodshot.studio.film("Tabletop", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.7, 0.0), units: 12.4, yaw: -0.30 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}
