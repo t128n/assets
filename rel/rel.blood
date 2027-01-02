@@ -34,20 +34,7 @@ impl bloodshot.SdfField for Form {
                 let hole = 0.55 - std.f32.sqrt((p.x - 4.1) * (p.x - 4.1) + p.z * p.z)
                 bloodshot.sdf_smax_cubic(bloodshot.sdf_smax_cubic(slab, corner, 0.35), hole, 0.25)
             }
-            .Cord => {
-                // Quartic Bezier through the five control points.
-                let best: f32 = 1.0e9
-                let from = CORD[0]
-                for i in 1..33 {
-                    let t = i.to_f32() / 32.0
-                    let s = 1.0 - t
-                    let to = CORD[0].mul(s * s * s * s).add(CORD[1].mul(4.0 * s * s * s * t)).add(CORD[2].mul(6.0 * s * s * t * t))
-                        .add(CORD[3].mul(4.0 * s * t * t * t)).add(CORD[4].mul(t * t * t * t))
-                    best = std.f32.min(best, bloodshot.body.limb(p, from, to, 0.28, 0.28))
-                    from = to
-                }
-                best
-            }
+            .Cord => bloodshot.studio.cord(p, CORD, 0.28)
             .Print => {
                 let best: f32 = 1.0e9
                 for i in 0..3 {
@@ -59,26 +46,33 @@ impl bloodshot.SdfField for Form {
     }
 }
 
+@derive(Copy)
+priv enum Piece { Tag, Print, Stamp }
+
 /// The old print sinks into the tag, the stamp hops over, presses a new one and hops back.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
     let press = bloodshot.studio.pulse(t, 0.36, 0.60)
-    // Tag and cord give a little under the press.
-    if part < 2 { return bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.02 * press, 1.0 - 0.14 * press, 1.0 + 0.02 * press)) }
-    if part == 2 {
-        let gone = bloodshot.figure.step(0.0, 0.14, t) - bloodshot.figure.step(0.40, 0.46, t)
-        return bloodshot.Transform3D.at(v(0.0, -0.35 * gone - 0.13 * press, 0.0))
+    match piece {
+        // The tag gives a little under the press.
+        .Tag => bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.02 * press, 1.0 - 0.14 * press, 1.0 + 0.02 * press))
+        .Print => {
+            let gone = bloodshot.figure.step(0.0, 0.14, t) - bloodshot.figure.step(0.40, 0.46, t)
+            bloodshot.Transform3D.at(v(0.0, -0.35 * gone - 0.13 * press, 0.0))
+        }
+        .Stamp => {
+            let over = bloodshot.figure.step(0.08, 0.40, t) - bloodshot.figure.step(0.58, 0.92, t)
+            let up = 1.7 * bloodshot.studio.hop(t, 0.06, 0.42) + 1.5 * bloodshot.studio.hop(t, 0.56, 0.94) - 0.13 * press
+            let lean = 0.16 * bloodshot.studio.pulse(t, 0.06, 0.40) - 0.16 * bloodshot.studio.pulse(t, 0.58, 0.94)
+            bloodshot.Transform3D.at(v(ACROSS * over, up, 0.0))
+                .compose(bloodshot.Transform3D.at(v(-2.9, TOP, 0.0)))
+                .compose(bloodshot.body.tilted(-lean))
+                .compose(bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.06 * press, 1.0 - 0.12 * press, 1.0 + 0.06 * press)))
+                .compose(bloodshot.Transform3D.at(v(2.9, -TOP, 0.0)))
+        }
     }
-    let over = bloodshot.figure.step(0.08, 0.40, t) - bloodshot.figure.step(0.58, 0.92, t)
-    let up = 1.7 * bloodshot.studio.hop(t, 0.06, 0.42) + 1.5 * bloodshot.studio.hop(t, 0.56, 0.94) - 0.13 * press
-    let lean = 0.16 * bloodshot.studio.pulse(t, 0.06, 0.40) - 0.16 * bloodshot.studio.pulse(t, 0.58, 0.94)
-    bloodshot.Transform3D.at(v(ACROSS * over, up, 0.0))
-        .compose(bloodshot.Transform3D.at(v(-2.9, TOP, 0.0)))
-        .compose(bloodshot.body.tilted(-lean))
-        .compose(bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.06 * press, 1.0 - 0.12 * press, 1.0 + 0.06 * press)))
-        .compose(bloodshot.Transform3D.at(v(2.9, -TOP, 0.0)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let tag = g.add(bloodshot.figure.mesh(Form.Tag, v(-5.4, -0.6, -3.1), v(5.4, 0.6, 3.1), 0.04)?)
     let cord = g.add(bloodshot.figure.mesh(Form.Cord, v(3.5, -0.7, -0.8), v(7.2, 2.0, 3.4), 0.03)?)
@@ -87,12 +81,12 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     let rubber = g.add(bloodshot.desk.slab(v(2.0, 0.42, 2.0), 0.18, 0.04)?)
     let flat = bloodshot.Transform3D.at(v(0.0, 0.45, 0.0))
     let stamp = bloodshot.Transform3D.at(v(-2.9, TOP, 0.0))
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: tag, at: flat, albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: cord, at: flat, albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: print, at: bloodshot.Transform3D.at(v(ACROSS - 2.9, TOP, 0.0)), albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: handle, at: stamp, albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: rubber, at: stamp.compose(bloodshot.Transform3D.at(v(0.0, 0.42, 0.0))), albedo: bloodshot.desk.RUST })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: tag, at: flat, albedo: bloodshot.desk.CREAM, piece: Piece.Tag })
+    parts.push(bloodshot.studio.Part { mesh: cord, at: flat, albedo: bloodshot.desk.COAL, piece: Piece.Tag })
+    parts.push(bloodshot.studio.Part { mesh: print, at: bloodshot.Transform3D.at(v(ACROSS - 2.9, TOP, 0.0)), albedo: bloodshot.desk.RUST, piece: Piece.Print })
+    parts.push(bloodshot.studio.Part { mesh: handle, at: stamp, albedo: bloodshot.desk.ORANGE, piece: Piece.Stamp })
+    parts.push(bloodshot.studio.Part { mesh: rubber, at: stamp.compose(bloodshot.Transform3D.at(v(0.0, 0.42, 0.0))), albedo: bloodshot.desk.RUST, piece: Piece.Stamp })
     bloodshot.studio.film("Rel", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.4, 2.9, 0.0), units: 13.0, yaw: -0.45 }, move g)?
 }
 

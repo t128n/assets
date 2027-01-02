@@ -34,18 +34,25 @@ impl bloodshot.SdfField for Form {
 
 priv fn dial() -> bloodshot.Transform3D { bloodshot.Transform3D.at(v(0.0, 5.3, 0.0)).pitch(-0.16) }
 
-/// The sweep goes round once, and each blip jumps as it passes. `motion` places all of them.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    if part < 4 { return bloodshot.Transform3D {} }
-    if part == 4 { return dial().compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.48))).compose(bloodshot.body.tilted(REST - 2.0 * std.f32.PI * t)) }
-    let (angle, far) = BLIPS[part - 5]
-    let met = (REST - angle) / (2.0 * std.f32.PI)
-    let jump = bloodshot.studio.pulse(t, met - 0.03, met + 0.19)
-    let size = 1.0 + 0.35 * jump
-    dial().compose(bloodshot.Transform3D.at(v(far * std.f32.cos(angle), far * std.f32.sin(angle), 0.55 + 0.9 * jump))).scaled(size, size, size)
+@derive(Copy)
+priv enum Piece { Body, Sweep, Blip(u64) }
+
+/// The sweep goes round once, and each blip jumps as it passes.
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
+    match piece {
+        .Body => bloodshot.Transform3D {}
+        .Sweep => dial().compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.48))).compose(bloodshot.body.tilted(REST - 2.0 * std.f32.PI * t))
+        .Blip(i) => {
+            let (angle, far) = BLIPS[i]
+            let met = (REST - angle) / (2.0 * std.f32.PI)
+            let jump = bloodshot.studio.pulse(t, met - 0.03, met + 0.19)
+            let size = 1.0 + 0.35 * jump
+            dial().compose(bloodshot.Transform3D.at(v(far * std.f32.cos(angle), far * std.f32.sin(angle), 0.55 + 0.9 * jump))).scaled(size, size, size)
+        }
+    }
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let rim = g.add(bloodshot.figure.mesh(Form.Rim, v(-5.0, -5.0, -0.9), v(5.0, 5.0, 0.9), 0.045)?)
     let face = g.add(bloodshot.figure.mesh(Form.Face, v(-4.4, -4.4, -0.5), v(4.4, 4.4, 0.5), 0.05)?)
@@ -53,14 +60,14 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     let foot = g.add(bloodshot.figure.mesh(Form.Foot, v(-2.6, -0.7, -1.7), v(2.6, 0.7, 1.7), 0.04)?)
     let sweep = g.add(bloodshot.figure.mesh(Form.Sweep, v(-0.8, -0.8, -0.6), v(3.9, 3.6, 0.6), 0.025)?)
     let blip = g.add(bloodshot.Mesh3D.sphere(0.56, 4))
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: rim, at: dial(), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: face, at: dial(), albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: ring, at: dial().compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.3))), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: foot, at: bloodshot.Transform3D.at(v(0.0, 0.55, 0.3)), albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: sweep, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.RUST })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: rim, at: dial(), albedo: bloodshot.desk.ORANGE, piece: Piece.Body })
+    parts.push(bloodshot.studio.Part { mesh: face, at: dial(), albedo: bloodshot.desk.COAL, piece: Piece.Body })
+    parts.push(bloodshot.studio.Part { mesh: ring, at: dial().compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.3))), albedo: bloodshot.desk.CREAM, piece: Piece.Body })
+    parts.push(bloodshot.studio.Part { mesh: foot, at: bloodshot.Transform3D.at(v(0.0, 0.55, 0.3)), albedo: bloodshot.desk.RUST, piece: Piece.Body })
+    parts.push(bloodshot.studio.Part { mesh: sweep, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.RUST, piece: Piece.Sweep })
     let tones = [bloodshot.desk.CREAM, bloodshot.desk.ORANGE, bloodshot.desk.CREAM, bloodshot.desk.ORANGE]
-    for i in 0..4 { parts.push(bloodshot.studio.Part { mesh: blip, at: bloodshot.Transform3D {}, albedo: tones[i] }) }
+    for i in 0..4 { parts.push(bloodshot.studio.Part { mesh: blip, at: bloodshot.Transform3D {}, albedo: tones[i], piece: Piece.Blip(i) }) }
     bloodshot.studio.film("Radar", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.9, 0.0), units: 12.8, yaw: -0.38 }, move g)?
 }
 

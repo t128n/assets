@@ -22,11 +22,14 @@ impl bloodshot.SdfField for Board {
 /// Space of the board: leaning back on its foot, face to the reader.
 priv fn lean() -> bloodshot.Transform3D { bloodshot.Transform3D.at(v(0.0, 3.9, 0.0)).pitch(0.88) }
 
+@derive(Copy)
+priv enum Piece { Board, Loose }
+
 /// The loose tile drops in, the board gives, and the tile comes out again.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
     let bump = bloodshot.studio.pulse(t, 0.24, 0.48)
     let board = bloodshot.Transform3D.at(v(0.0, -0.16 * bump, 0.0))
-    if part < 5 { return board }
+    match piece { .Board => return board, .Loose => () }
     let home = bloodshot.figure.step(0.02, 0.30, t) - bloodshot.figure.step(0.62, 0.94, t)
     board.compose(lean())
         .compose(bloodshot.Transform3D.at(v(STEP, 0.75 + LIFT * (1.0 - home), -STEP)))
@@ -34,20 +37,19 @@ priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
         .compose(bloodshot.body.tilted(-0.22 * (1.0 - home)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let tray = g.add(bloodshot.figure.mesh(Board {}, v(-4.6, -1.0, -4.6), v(4.6, 1.0, 4.6), 0.04)?)
     let tile = g.add(bloodshot.desk.slab(v(1.66, 0.72, 1.66), 0.36, 0.035)?)
     let foot = g.add(bloodshot.desk.slab(v(1.9, 2.3, 0.35), 0.3, 0.04)?)
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: tray, at: lean(), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: foot, at: bloodshot.Transform3D.at(v(0.0, 2.2, -2.9)).pitch(-0.35), albedo: bloodshot.desk.COAL })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: tray, at: lean(), albedo: bloodshot.desk.ORANGE, piece: Piece.Board })
+    parts.push(bloodshot.studio.Part { mesh: foot, at: bloodshot.Transform3D.at(v(0.0, 2.2, -2.9)).pitch(-0.35), albedo: bloodshot.desk.COAL, piece: Piece.Board })
     let set = [v(-STEP, 0.75, -STEP), v(-STEP, 0.75, STEP), v(STEP, 0.75, STEP)]
     for i in 0..3 {
-        parts.push(bloodshot.studio.Part { mesh: tile, at: lean().compose(bloodshot.Transform3D.at(set[i])), albedo: bloodshot.desk.CREAM })
+        parts.push(bloodshot.studio.Part { mesh: tile, at: lean().compose(bloodshot.Transform3D.at(set[i])), albedo: bloodshot.desk.CREAM, piece: Piece.Board })
     }
-    // `motion` places the loose tile.
-    parts.push(bloodshot.studio.Part { mesh: tile, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: tile, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.RUST, piece: Piece.Loose })
     bloodshot.studio.film("Tiles", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.2, 4.2, 0.0), units: 13.0, yaw: -0.42 }, move g)?
 }
 

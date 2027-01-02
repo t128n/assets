@@ -24,21 +24,27 @@ impl bloodshot.SdfField for Lines {
     }
 }
 
+@derive(Copy)
+priv enum Piece { Rack, Card(u64) }
+
 /// The cards hop one after another, as if a new message came in.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    if part == 0 { return bloodshot.Transform3D {} }
-    // A card and its lines move together.
-    let from = 0.13 * ((part - 1) / 2).to_f32()
-    bloodshot.Transform3D.at(v(0.0, 0.62 * bloodshot.studio.hop(t, from, from + 0.32), 0.0))
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
+    match piece {
+        .Rack => bloodshot.Transform3D {}
+        .Card(i) => {
+            let from = 0.13 * i.to_f32()
+            bloodshot.Transform3D.at(v(0.0, 0.62 * bloodshot.studio.hop(t, from, from + 0.32), 0.0))
+        }
+    }
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let rack = g.add(bloodshot.figure.mesh(Rack {}, v(-4.6, -4.9, -2.1), v(4.6, 4.9, 2.1), 0.05)?)
     let card = g.add(bloodshot.desk.slab(v(1.08, 1.40, 0.16), 0.15, 0.03)?)
     let lines = g.add(bloodshot.figure.mesh(Lines {}, v(-0.9, -0.5, -0.25), v(0.9, 0.8, 0.25), 0.02)?)
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: rack, at: bloodshot.Transform3D.at(v(0.0, 4.7, 0.0)), albedo: bloodshot.desk.ORANGE })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: rack, at: bloodshot.Transform3D.at(v(0.0, 4.7, 0.0)), albedo: bloodshot.desk.ORANGE, piece: Piece.Rack })
     let ink = bloodshot.desk.RUST
     let cream = bloodshot.desk.CREAM
     // Three waiting above, one being filed below.
@@ -46,10 +52,11 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
         (v(-2.35, 6.42, 0.9), cream, ink), (v(0.0, 6.42, 0.9), cream, ink), (v(2.35, 6.42, 0.9), ink, cream)
         (v(-2.35, 2.08, 0.9), cream, ink), (v(0.2, 2.08, 1.5), bloodshot.desk.COAL, cream)
     ]
-    for (at, paper, text) in cards {
+    for i in 0..5 {
+        let (at, paper, text) = cards[i]
         let lean = bloodshot.Transform3D.at(at).pitch(-0.14)
-        parts.push(bloodshot.studio.Part { mesh: card, at: lean, albedo: paper })
-        parts.push(bloodshot.studio.Part { mesh: lines, at: lean.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.14))), albedo: text })
+        parts.push(bloodshot.studio.Part { mesh: card, at: lean, albedo: paper, piece: Piece.Card(i) })
+        parts.push(bloodshot.studio.Part { mesh: lines, at: lean.compose(bloodshot.Transform3D.at(v(0.0, 0.0, 0.14))), albedo: text, piece: Piece.Card(i) })
     }
     bloodshot.studio.film("Shelves", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.5, 0.0), units: 13.2, yaw: -0.45 }, move g)?
 }

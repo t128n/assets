@@ -17,20 +17,7 @@ priv enum Form { Cable, Plug, Prongs }
 impl bloodshot.SdfField for Form {
     fn dist(f: Form, p: bloodshot.V3) -> f32 {
         match f {
-            .Cable => {
-                // Quartic Bezier through the five control points.
-                let best: f32 = 1.0e9
-                let from = CABLE[0]
-                for i in 1..33 {
-                    let t = i.to_f32() / 32.0
-                    let s = 1.0 - t
-                    let to = CABLE[0].mul(s * s * s * s).add(CABLE[1].mul(4.0 * s * s * s * t)).add(CABLE[2].mul(6.0 * s * s * t * t))
-                        .add(CABLE[3].mul(4.0 * s * t * t * t)).add(CABLE[4].mul(t * t * t * t))
-                    best = std.f32.min(best, bloodshot.body.limb(p, from, to, 0.30, 0.30))
-                    from = to
-                }
-                best
-            }
+            .Cable => bloodshot.studio.cord(p, CABLE, 0.30)
             // Plug space: +Z points out of the prongs.
             .Plug => {
                 let body = bloodshot.sdf_round_box(p, v(0.98, 0.66, 0.85), 0.34)
@@ -43,13 +30,13 @@ impl bloodshot.SdfField for Form {
 }
 
 /// The parcel crouches, jumps and lands with a squash.
-priv fn motion(_part: u64, t: f32) -> bloodshot.Transform3D {
+priv fn motion(_all: (), t: f32) -> bloodshot.Transform3D {
     let squash = 0.10 * bloodshot.studio.pulse(t, 0.0, 0.32) - 0.07 * bloodshot.studio.pulse(t, 0.20, 0.48) + 0.10 * bloodshot.studio.pulse(t, 0.56, 0.84)
     let up = v(0.0, 1.5 * bloodshot.studio.hop(t, 0.22, 0.62), 0.0)
     bloodshot.Transform3D.at(up).compose(bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.5 * squash, 1.0 - squash, 1.0 + 0.5 * squash)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<()>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let box = g.add(bloodshot.desk.slab(v(3.7, 2.8, 3.1), 0.35, 0.05)?)
     let tape = g.add(bloodshot.desk.slab(v(0.72, 2.86, 3.16), 0.36, 0.04)?)
@@ -59,13 +46,13 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     let prongs = g.add(bloodshot.figure.mesh(Form.Prongs, v(-0.8, -0.5, 0.4), v(0.8, 0.5, 2.3), 0.02)?)
     let at = bloodshot.figure.turned(-1.75, v(-0.1, 0.68, 5.45))
     let middle = bloodshot.Transform3D.at(v(0.0, 2.8, 0.0))
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: box, at: middle, albedo: KRAFT })
-    parts.push(bloodshot.studio.Part { mesh: tape, at: middle, albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: label, at: bloodshot.Transform3D.at(v(2.2, 4.3, 3.12)), albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: cable, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: plug, at, albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: prongs, at, albedo: bloodshot.desk.CREAM })
+    let parts = Vec.new<bloodshot.studio.Part<()>>()
+    parts.push(bloodshot.studio.Part { mesh: box, at: middle, albedo: KRAFT, piece: () })
+    parts.push(bloodshot.studio.Part { mesh: tape, at: middle, albedo: bloodshot.desk.CREAM, piece: () })
+    parts.push(bloodshot.studio.Part { mesh: label, at: bloodshot.Transform3D.at(v(2.2, 4.3, 3.12)), albedo: bloodshot.desk.RUST, piece: () })
+    parts.push(bloodshot.studio.Part { mesh: cable, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.COAL, piece: () })
+    parts.push(bloodshot.studio.Part { mesh: plug, at, albedo: bloodshot.desk.COAL, piece: () })
+    parts.push(bloodshot.studio.Part { mesh: prongs, at, albedo: bloodshot.desk.CREAM, piece: () })
     bloodshot.studio.film("Packy", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.4, 2.3, 0.0), units: 13.0, yaw: -0.5 }, move g)?
 }
 

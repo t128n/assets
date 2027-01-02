@@ -35,11 +35,16 @@ impl bloodshot.SdfField for Form {
     }
 }
 
+@derive(Copy)
+priv enum Piece { Back, Front, Die }
+
 /// The die jumps and rolls over once, and the cards sway apart.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    if part < 3 {
-        let sway = 0.10 * bloodshot.studio.pulse(t, 0.05, 0.75)
-        return bloodshot.body.tilted(if part == 0 { sway } else { -sway })
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
+    let sway = 0.10 * bloodshot.studio.pulse(t, 0.05, 0.75)
+    match piece {
+        .Back => return bloodshot.body.tilted(sway)
+        .Front => return bloodshot.body.tilted(-sway)
+        .Die => ()
     }
     let squash = 0.12 * bloodshot.studio.pulse(t, 0.0, 0.22) + 0.14 * bloodshot.studio.pulse(t, 0.66, 0.88)
     let roll = 2.0 * std.f32.PI * bloodshot.figure.step(0.12, 0.70, t)
@@ -49,7 +54,7 @@ priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
         .compose(bloodshot.Transform3D.at(DIE_AT.mul(-1.0)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let card = g.add(bloodshot.desk.slab(v(2.5, 3.6, 0.26), 0.24, 0.035)?)
     let suit = g.add(bloodshot.figure.mesh(Form.Suit, v(-1.4, -1.7, -0.25), v(1.4, 1.7, 0.25), 0.02)?)
@@ -57,12 +62,12 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     let pips = g.add(bloodshot.figure.mesh(Form.Pips, v(-1.7, -1.7, -1.7), v(1.7, 1.7, 1.7), 0.025)?)
     let back = bloodshot.Transform3D.at(v(-1.6, 4.05, -0.6)).compose(bloodshot.body.tilted(0.20))
     let front = bloodshot.Transform3D.at(v(0.9, 3.95, 0.3)).compose(bloodshot.body.tilted(-0.16))
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: card, at: back, albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: card, at: front, albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: suit, at: front.compose(bloodshot.Transform3D.at(v(-0.5, 0.9, 0.28))), albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: die, at: bloodshot.Transform3D.at(DIE_AT), albedo: bloodshot.desk.RUST })
-    parts.push(bloodshot.studio.Part { mesh: pips, at: bloodshot.Transform3D.at(DIE_AT), albedo: bloodshot.desk.CREAM })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: card, at: back, albedo: bloodshot.desk.ORANGE, piece: Piece.Back })
+    parts.push(bloodshot.studio.Part { mesh: card, at: front, albedo: bloodshot.desk.CREAM, piece: Piece.Front })
+    parts.push(bloodshot.studio.Part { mesh: suit, at: front.compose(bloodshot.Transform3D.at(v(-0.5, 0.9, 0.28))), albedo: bloodshot.desk.RUST, piece: Piece.Front })
+    parts.push(bloodshot.studio.Part { mesh: die, at: bloodshot.Transform3D.at(DIE_AT), albedo: bloodshot.desk.RUST, piece: Piece.Die })
+    parts.push(bloodshot.studio.Part { mesh: pips, at: bloodshot.Transform3D.at(DIE_AT), albedo: bloodshot.desk.CREAM, piece: Piece.Die })
     bloodshot.studio.film("Tabletop", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.7, 0.0), units: 12.4, yaw: -0.30 }, move g)?
 }
 

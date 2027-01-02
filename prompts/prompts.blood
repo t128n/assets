@@ -21,16 +21,9 @@ impl bloodshot.SdfField for Form {
     }
 }
 
-/// The bubbles and the pencil hop out one by one and drop back in.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    if part < 2 { return bloodshot.toolbox.give(t) }
-    // Each of the three is two parts.
-    bloodshot.toolbox.hopping((part - 2) / 2, t)
-}
-
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<bloodshot.toolbox.Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let parts = Vec.new<bloodshot.studio.Part>()
+    let parts = Vec.new<bloodshot.studio.Part<bloodshot.toolbox.Piece>>()
     bloodshot.toolbox.tote(mut g, mut parts, bloodshot.desk.RUST)?
     let bubble = g.add(bloodshot.figure.mesh(Form.Bubble, v(-1.9, -2.8, -0.6), v(1.9, 1.5, 0.6), 0.03)?)
     let dots = g.add(bloodshot.figure.mesh(Form.Dots, v(-1.2, -0.4, -0.4), v(1.2, 0.4, 0.4), 0.015)?)
@@ -40,13 +33,13 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tas
     let left = bloodshot.Transform3D.at(v(-2.0, 5.3, 1.1)).compose(bloodshot.body.tilted(0.10))
     let pen = bloodshot.Transform3D.at(v(0.35, 4.7, 0.95)).compose(bloodshot.body.tilted(-0.05))
     let right = bloodshot.Transform3D.at(v(2.3, 4.5, 1.1)).compose(bloodshot.body.tilted(-0.10)).scaled(0.85, 0.85, 0.85)
-    parts.push(bloodshot.studio.Part { mesh: bubble, at: left, albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: dots, at: left.compose(words), albedo: bloodshot.desk.COAL })
-    parts.push(bloodshot.studio.Part { mesh: pencil, at: pen, albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: tip, at: pen, albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: bubble, at: right, albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: dots, at: right.compose(words), albedo: bloodshot.desk.CREAM })
-    bloodshot.studio.film("Prompts", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.8, 0.0), units: 12.8, yaw: -0.42 }, move g)?
+    parts.push(bloodshot.studio.Part { mesh: bubble, at: left, albedo: bloodshot.desk.CREAM, piece: bloodshot.toolbox.Piece.Tool(0) })
+    parts.push(bloodshot.studio.Part { mesh: dots, at: left.compose(words), albedo: bloodshot.desk.COAL, piece: bloodshot.toolbox.Piece.Tool(0) })
+    parts.push(bloodshot.studio.Part { mesh: pencil, at: pen, albedo: bloodshot.desk.ORANGE, piece: bloodshot.toolbox.Piece.Tool(1) })
+    parts.push(bloodshot.studio.Part { mesh: tip, at: pen, albedo: bloodshot.desk.CREAM, piece: bloodshot.toolbox.Piece.Tool(1) })
+    parts.push(bloodshot.studio.Part { mesh: bubble, at: right, albedo: bloodshot.desk.ORANGE, piece: bloodshot.toolbox.Piece.Tool(2) })
+    parts.push(bloodshot.studio.Part { mesh: dots, at: right.compose(words), albedo: bloodshot.desk.CREAM, piece: bloodshot.toolbox.Piece.Tool(2) })
+    bloodshot.studio.film("Prompts", bloodshot.studio.Model { parts: move parts, motion: bloodshot.toolbox.motion, middle: v(0.0, 3.8, 0.0), units: 12.8, yaw: -0.42 }, move g)?
 }
 
 pub fn main() -> u8 {

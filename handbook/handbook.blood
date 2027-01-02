@@ -25,27 +25,30 @@ impl bloodshot.SdfField for Mark {
     }
 }
 
+@derive(Copy)
+priv enum Piece { Book, Cover }
+
 /// The front cover swings open on the spine and closes again, while the book hops.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
     let hop = bloodshot.Transform3D.at(v(0.0, 0.7 * bloodshot.studio.hop(t, 0.06, 0.30) + 0.25 * bloodshot.studio.hop(t, 0.78, 0.92), 0.0))
-    if part < 3 { return hop }
+    match piece { .Book => return hop, .Cover => () }
     let open = -0.95 * bloodshot.figure.step(0.16, 0.42, t) * bloodshot.figure.step(0.86, 0.62, t)
     let hinge = v(-COVER.x, 0.0, 0.75)
     hop.compose(bloodshot.figure.turned(open, hinge)).compose(bloodshot.Transform3D.at(hinge.mul(-1.0)))
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let cover = g.add(bloodshot.desk.slab(COVER, 0.19, 0.04)?)
     let spine = g.add(bloodshot.desk.slab(v(0.22, COVER.y, 0.95), 0.20, 0.04)?)
     let pages = g.add(bloodshot.desk.slab(v(2.62, 3.5, 0.62), 0.14, 0.04)?)
     let mark = g.add(bloodshot.figure.mesh(Mark {}, v(-2.6, -1.7, -0.3), v(2.6, 1.7, 0.3), 0.025)?)
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: cover, at: bloodshot.Transform3D.at(v(0.0, UP, -0.75)), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: spine, at: bloodshot.Transform3D.at(v(-COVER.x, UP, 0.0)), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: pages, at: bloodshot.Transform3D.at(v(0.02, UP, 0.0)), albedo: bloodshot.desk.CREAM })
-    parts.push(bloodshot.studio.Part { mesh: cover, at: bloodshot.Transform3D.at(v(0.0, UP, 0.75)), albedo: bloodshot.desk.ORANGE })
-    parts.push(bloodshot.studio.Part { mesh: mark, at: bloodshot.Transform3D.at(v(0.0, UP + 0.1, 0.98)), albedo: bloodshot.desk.CREAM })
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: cover, at: bloodshot.Transform3D.at(v(0.0, UP, -0.75)), albedo: bloodshot.desk.ORANGE, piece: Piece.Book })
+    parts.push(bloodshot.studio.Part { mesh: spine, at: bloodshot.Transform3D.at(v(-COVER.x, UP, 0.0)), albedo: bloodshot.desk.ORANGE, piece: Piece.Book })
+    parts.push(bloodshot.studio.Part { mesh: pages, at: bloodshot.Transform3D.at(v(0.02, UP, 0.0)), albedo: bloodshot.desk.CREAM, piece: Piece.Book })
+    parts.push(bloodshot.studio.Part { mesh: cover, at: bloodshot.Transform3D.at(v(0.0, UP, 0.75)), albedo: bloodshot.desk.ORANGE, piece: Piece.Cover })
+    parts.push(bloodshot.studio.Part { mesh: mark, at: bloodshot.Transform3D.at(v(0.0, UP + 0.1, 0.98)), albedo: bloodshot.desk.CREAM, piece: Piece.Cover })
     bloodshot.studio.film("Handbook", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.6, 0.0), units: 12.2, yaw: 0.42 }, move g)?
 }
 

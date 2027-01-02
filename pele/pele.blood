@@ -22,26 +22,34 @@ impl bloodshot.SdfField for Pipes {
     }
 }
 
-/// The blocks light up in order. A light shell waits inside each block and swells through its surface.
-priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
-    if part == 0 { return bloodshot.Transform3D {} }
-    let i = (part - 1) % 3
+@derive(Copy)
+priv enum Piece { Pipes, Block(u64), Light(u64) }
+
+/// How brightly block `i` shines: they light up in order.
+priv fn lit(i: u64, t: f32) -> f32 {
     let from = 0.04 + 0.22 * i.to_f32()
-    let lit = bloodshot.figure.step(from, from + 0.12, t) - bloodshot.figure.step(from + 0.26, from + 0.44, t)
-    let size = 1.0 + 0.09 * lit
-    let shell = if part < 4 { size } else { size * (0.94 + 0.09 * lit) }
-    bloodshot.studio.stretched(AT[i], v(shell, shell, shell))
+    bloodshot.figure.step(from, from + 0.12, t) - bloodshot.figure.step(from + 0.26, from + 0.44, t)
 }
 
-priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+/// A block swells as it lights up. Its light is a second block that waits inside and swells through its surface.
+priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
+    let (i, size) = match piece {
+        .Pipes => return bloodshot.Transform3D {}
+        .Block(i) => (i, 1.0 + 0.09 * lit(i, t))
+        .Light(i) => (i, (1.0 + 0.09 * lit(i, t)) * (0.94 + 0.09 * lit(i, t)))
+    }
+    bloodshot.studio.stretched(AT[i], v(size, size, size))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let pipes = g.add(bloodshot.figure.mesh(Pipes {}, v(-3.6, 2.3, -0.7), v(3.6, 7.3, 0.7), 0.03)?)
     let block = g.add(bloodshot.desk.slab(v(HALF, HALF, HALF), 0.45, 0.035)?)
     let tones = [bloodshot.desk.RUST, bloodshot.desk.ORANGE, bloodshot.desk.ORANGE]
-    let parts = Vec.new<bloodshot.studio.Part>()
-    parts.push(bloodshot.studio.Part { mesh: pipes, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.CREAM })
-    for i in 0..3 { parts.push(bloodshot.studio.Part { mesh: block, at: bloodshot.Transform3D.at(AT[i]), albedo: tones[i] }) }
-    for i in 0..3 { parts.push(bloodshot.studio.Part { mesh: block, at: bloodshot.Transform3D.at(AT[i]), albedo: v(0.92, 0.72, 0.48) }) }
+    let parts = Vec.new<bloodshot.studio.Part<Piece>>()
+    parts.push(bloodshot.studio.Part { mesh: pipes, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.CREAM, piece: Piece.Pipes })
+    for i in 0..3 { parts.push(bloodshot.studio.Part { mesh: block, at: bloodshot.Transform3D.at(AT[i]), albedo: tones[i], piece: Piece.Block(i) }) }
+    for i in 0..3 { parts.push(bloodshot.studio.Part { mesh: block, at: bloodshot.Transform3D.at(AT[i]), albedo: v(0.92, 0.72, 0.48), piece: Piece.Light(i) }) }
     bloodshot.studio.film("Pele", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.6, 0.0), units: 13.2, yaw: -0.45 }, move g)?
 }
 
