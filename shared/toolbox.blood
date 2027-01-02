@@ -1,0 +1,37 @@
+/// Toolbox. The open tote that skills and prompts share: two end plates, a trough and a bar to carry it by.
+namespace bloodshot.toolbox
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+@derive(Copy)
+priv struct Tote {}
+impl bloodshot.SdfField for Tote {
+    fn dist(_t: Tote, p: bloodshot.V3) -> f32 {
+        let trough = bloodshot.sdf_round_box(p.sub(v(0.0, 1.7, 0.0)), v(4.3, 1.7, 2.3), 0.3)
+        let well = bloodshot.sdf_round_box(p.sub(v(0.0, 3.0, 0.0)), v(3.75, 2.5, 1.8), 0.25)
+        // The plates narrow toward the bar.
+        let plate = bloodshot.sdf_round_box(v(std.f32.abs(p.x) - 4.0, p.y - 3.3, p.z), v(0.32, 3.3, 2.3), 0.28)
+        let slope = (std.f32.abs(p.z) + 0.55 * (p.y - 3.0) - 2.3) * 0.87
+        std.f32.min(bloodshot.sdf_smax_cubic(trough, -well, 0.15), bloodshot.sdf_smax_cubic(plate, slope, 0.3))
+    }
+}
+
+/// Parts `0` and `1` of a model: the tote in `albedo` and its bar.
+pub fn tote(mut g: bloodshot.Geometry3D, mut parts: Vec<bloodshot.studio.Part>, albedo: bloodshot.V3) needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let box = g.add(bloodshot.figure.mesh(Tote {}, v(-4.5, -0.2, -2.5), v(4.5, 6.8, 2.5), 0.04)?)
+    let bar = g.add(bloodshot.desk.slab(v(4.0, 0.36, 0.36), 0.35, 0.03)?)
+    parts.push(bloodshot.studio.Part { mesh: box, at: bloodshot.Transform3D {}, albedo })
+    parts.push(bloodshot.studio.Part { mesh: bar, at: bloodshot.Transform3D.at(v(0.0, 5.75, 0.0)), albedo: bloodshot.desk.CREAM })
+}
+
+/// Motion of the tool in slot `i` of three: it hops out and drops back in, one after the other.
+pub fn hopping(i: u64, t: f32) -> bloodshot.Transform3D {
+    let from = 0.04 + 0.16 * i.to_f32()
+    bloodshot.Transform3D.at(v(0.0, 1.5 * bloodshot.studio.hop(t, from, from + 0.42), 0.0))
+}
+
+/// The tote crouches as the tools leave and gives as they land.
+pub fn give(t: f32) -> bloodshot.Transform3D {
+    let squash = 0.05 * bloodshot.studio.pulse(t, 0.0, 0.2) + 0.05 * bloodshot.studio.pulse(t, 0.42, 0.66) + 0.05 * bloodshot.studio.pulse(t, 0.74, 0.96)
+    bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.4 * squash, 1.0 - squash, 1.0 + 0.4 * squash))
+}
