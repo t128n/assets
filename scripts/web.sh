@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 command -v magick >/dev/null || { echo "web.sh needs ImageMagick 7: brew install imagemagick" >&2; exit 1; }
 mkdir -p web
 
-for name in packy shelves concise torbit handbook; do
+for name in packy shelves concise torbit handbook rel dep doomlog tabletop tiles theobromine; do
   magick "$name/$name.png" -resize 192x192 -quality 88 "web/$name.webp"
   cp "$name/$name-hover.webp" web/
 done

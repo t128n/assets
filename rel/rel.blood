@@ -1,0 +1,104 @@
+/// Rel. A rubber stamp on a tag, printing the three bars of the logo: releases from Git.
+namespace bloodshot.rel
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Top of the tag.
+priv const TOP: f32 = 0.9
+/// From where the stamp rests to the print.
+priv const ACROSS: f32 = 4.35
+
+/// Cord in the space of the tag: up through the eyelet, over the edge and along the floor.
+priv const CORD: [bloodshot.V3; 5] = [
+    bloodshot.V3 { x: 4.05, y: -0.15, z: 0.0 }, bloodshot.V3 { x: 4.2, y: 3.0, z: 0.0 }, bloodshot.V3 { x: 6.9, y: 0.3, z: -0.6 }
+    bloodshot.V3 { x: 7.1, y: -0.55, z: 1.6 }, bloodshot.V3 { x: 5.9, y: -0.17, z: 2.9 }
+]
+
+@derive(Copy)
+priv enum Form { Handle, Tag, Cord, Print }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        match f {
+            // A round knob on a waisted neck that spreads into the block.
+            .Handle => {
+                let knob = bloodshot.figure.blob(p.sub(v(0.0, 4.75, 0.0)), v(1.65, 1.4, 1.65), 2.2)
+                let neck = bloodshot.body.limb(p, v(0.0, 1.6, 0.0), v(0.0, 4.2, 0.0), 1.0, 0.70)
+                let block = bloodshot.sdf_round_box(p.sub(v(0.0, 1.35, 0.0)), v(2.1, 0.62, 2.1), 0.42)
+                bloodshot.sdf_smin_cubic(bloodshot.sdf_smin_cubic(knob, neck, 0.7), block, 0.9)
+            }
+            // Lies flat, with cut corners and an eyelet at the +X end.
+            .Tag => {
+                let slab = bloodshot.sdf_round_box(p, v(5.2, 0.45, 2.9), 0.30)
+                let corner = (p.x + std.f32.abs(p.z) - 6.5) * 0.7071
+                let hole = 0.55 - std.f32.sqrt((p.x - 4.1) * (p.x - 4.1) + p.z * p.z)
+                bloodshot.sdf_smax_cubic(bloodshot.sdf_smax_cubic(slab, corner, 0.35), hole, 0.25)
+            }
+            .Cord => {
+                // Quartic Bezier through the five control points.
+                let best: f32 = 1.0e9
+                let from = CORD[0]
+                for i in 1..33 {
+                    let t = i.to_f32() / 32.0
+                    let s = 1.0 - t
+                    let to = CORD[0].mul(s * s * s * s).add(CORD[1].mul(4.0 * s * s * s * t)).add(CORD[2].mul(6.0 * s * s * t * t))
+                        .add(CORD[3].mul(4.0 * s * t * t * t)).add(CORD[4].mul(t * t * t * t))
+                    best = std.f32.min(best, bloodshot.body.limb(p, from, to, 0.28, 0.28))
+                    from = to
+                }
+                best
+            }
+            .Print => {
+                let best: f32 = 1.0e9
+                for i in 0..3 {
+                    best = std.f32.min(best, bloodshot.sdf_round_box(p.sub(v(0.0, 0.0, 1.3 * i.to_f32() - 1.3)), v(1.75, 0.14, 0.42), 0.13))
+                }
+                best
+            }
+        }
+    }
+}
+
+/// The old print sinks into the tag, the stamp hops over, presses a new one and hops back.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    let press = bloodshot.studio.pulse(t, 0.36, 0.60)
+    // Tag and cord give a little under the press.
+    if part < 2 { return bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.02 * press, 1.0 - 0.14 * press, 1.0 + 0.02 * press)) }
+    if part == 2 {
+        let gone = bloodshot.figure.step(0.0, 0.14, t) - bloodshot.figure.step(0.40, 0.46, t)
+        return bloodshot.Transform3D.at(v(0.0, -0.35 * gone - 0.13 * press, 0.0))
+    }
+    let over = bloodshot.figure.step(0.08, 0.40, t) - bloodshot.figure.step(0.58, 0.92, t)
+    let up = 1.7 * bloodshot.studio.hop(t, 0.06, 0.42) + 1.5 * bloodshot.studio.hop(t, 0.56, 0.94) - 0.13 * press
+    let lean = 0.16 * bloodshot.studio.pulse(t, 0.06, 0.40) - 0.16 * bloodshot.studio.pulse(t, 0.58, 0.94)
+    bloodshot.Transform3D.at(v(ACROSS * over, up, 0.0))
+        .compose(bloodshot.Transform3D.at(v(-2.9, TOP, 0.0)))
+        .compose(bloodshot.body.tilted(-lean))
+        .compose(bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.06 * press, 1.0 - 0.12 * press, 1.0 + 0.06 * press)))
+        .compose(bloodshot.Transform3D.at(v(2.9, -TOP, 0.0)))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let tag = g.add(bloodshot.figure.mesh(Form.Tag, v(-5.4, -0.6, -3.1), v(5.4, 0.6, 3.1), 0.04)?)
+    let cord = g.add(bloodshot.figure.mesh(Form.Cord, v(3.5, -0.7, -0.8), v(7.2, 2.0, 3.4), 0.03)?)
+    let print = g.add(bloodshot.figure.mesh(Form.Print, v(-1.9, -0.25, -1.9), v(1.9, 0.25, 1.9), 0.02)?)
+    let handle = g.add(bloodshot.figure.mesh(Form.Handle, v(-2.3, 0.5, -2.3), v(2.3, 6.4, 2.3), 0.04)?)
+    let rubber = g.add(bloodshot.desk.slab(v(2.0, 0.42, 2.0), 0.18, 0.04)?)
+    let flat = bloodshot.Transform3D.at(v(0.0, 0.45, 0.0))
+    let stamp = bloodshot.Transform3D.at(v(-2.9, TOP, 0.0))
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: tag, at: flat, albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: cord, at: flat, albedo: bloodshot.desk.COAL })
+    parts.push(bloodshot.studio.Part { mesh: print, at: bloodshot.Transform3D.at(v(ACROSS - 2.9, TOP, 0.0)), albedo: bloodshot.desk.RUST })
+    parts.push(bloodshot.studio.Part { mesh: handle, at: stamp, albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: rubber, at: stamp.compose(bloodshot.Transform3D.at(v(0.0, 0.42, 0.0))), albedo: bloodshot.desk.RUST })
+    bloodshot.studio.film("Rel", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.4, 2.9, 0.0), units: 13.0, yaw: -0.45 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

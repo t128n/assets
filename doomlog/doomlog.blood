@@ -1,0 +1,61 @@
+/// Doomlog. A phone with cards that run over its top: one story per screen, and always another.
+namespace bloodshot.doomlog
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Middle of the phone, which hovers so that the cards pass below it.
+priv const UP: f32 = 5.3
+/// The cards run round the phone on a belt: two straights of `LONG` and two half turns of radius `BEND`.
+priv const LONG: f32 = 6.2
+priv const BEND: f32 = 0.85
+priv const CARDS: u64 = 3
+
+/// Place on the belt `s` turns after the middle of the screen, going up.
+priv fn belt(s: f32) -> bloodshot.Transform3D {
+    let bend = std.f32.PI * BEND
+    let round = 2.0 * (LONG + bend)
+    let d = (s - std.f32.floor(s)) * round + LONG * 0.5
+    let along = if d >= round { d - round } else { d }
+    let half = LONG * 0.5
+    let bottom = bloodshot.Transform3D.at(v(0.0, UP - half, 0.0))
+    let top = bloodshot.Transform3D.at(v(0.0, UP + half, 0.0))
+    let front = bloodshot.Transform3D.at(v(0.0, 0.0, BEND))
+    if along < LONG { bloodshot.Transform3D.at(v(0.0, UP - half + along, BEND)) }
+    else if along < LONG + bend { top.pitch(-(along - LONG) / BEND).compose(front) }
+    else if along < 2.0 * LONG + bend { bloodshot.Transform3D.at(v(0.0, UP + half - (along - LONG - bend), 0.0)).pitch(-std.f32.PI).compose(front) }
+    else { bottom.pitch(-std.f32.PI - (along - 2.0 * LONG - bend) / BEND).compose(front) }
+}
+
+/// Each card moves on to the place of the next one, with a flick.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    let flick = bloodshot.figure.step(0.10, 0.62, t)
+    let kick = bloodshot.studio.pulse(t, 0.06, 0.40) - 0.5 * bloodshot.studio.pulse(t, 0.50, 0.90)
+    let phone = bloodshot.Transform3D.at(v(0.0, UP + 0.25 * kick, 0.0)).pitch(-0.07 * kick).compose(bloodshot.Transform3D.at(v(0.0, -UP, 0.0)))
+    if part < 2 { return phone }
+    // Parts come in pairs: a card and its bar.
+    let place = ((part - 2) / 2).to_f32() / CARDS.to_f32()
+    phone.compose(belt(place + flick / CARDS.to_f32()))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let body = g.add(bloodshot.desk.slab(v(2.85, 3.75, 0.50), 0.42, 0.04)?)
+    let screen = g.add(bloodshot.desk.slab(v(2.4, 3.3, 0.06), 0.05, 0.03)?)
+    let card = g.add(bloodshot.desk.slab(v(2.1, 1.9, 0.20), 0.18, 0.03)?)
+    let bar = g.add(bloodshot.desk.slab(v(1.1, 0.40, 0.10), 0.09, 0.02)?)
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: body, at: bloodshot.Transform3D.at(v(0.0, UP, 0.0)), albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: screen, at: bloodshot.Transform3D.at(v(0.0, UP, 0.48)), albedo: bloodshot.desk.COAL })
+    for _i in 0..CARDS {
+        parts.push(bloodshot.studio.Part { mesh: card, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.CREAM })
+        parts.push(bloodshot.studio.Part { mesh: bar, at: bloodshot.Transform3D.at(v(-0.55, -0.95, 0.20)), albedo: bloodshot.desk.RUST })
+    }
+    bloodshot.studio.film("Doomlog", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.8, 0.0), units: 12.2, yaw: -0.36 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}

@@ -15,6 +15,12 @@
 | opencode-shelves | <img src="shelves/shelves.png" width="120" alt="Shelf of message cards"> | [shelves.blood](shelves/shelves.blood) |
 | opencode-concise | <img src="concise/concise.png" width="120" alt="Speech bubble in a clamp"> | [concise.blood](concise/concise.blood) |
 | torbit | <img src="torbit/torbit.png" width="120" alt="Ringed planet with a window in orbit"> | [torbit.blood](torbit/torbit.blood) |
+| rel | <img src="rel/rel.png" width="120" alt="Rubber stamp on a tag, beside a print of three bars"> | [rel.blood](rel/rel.blood) |
+| dep | <img src="dep/dep.png" width="120" alt="Server with an orange tray sliding in"> | [dep.blood](dep/dep.blood) |
+| doomlog | <img src="doomlog/doomlog.png" width="120" alt="Phone with story cards running over its top"> | [doomlog.blood](doomlog/doomlog.blood) |
+| tabletop | <img src="tabletop/tabletop.png" width="120" alt="Two cards and a die"> | [tabletop.blood](tabletop/tabletop.blood) |
+| tiles | <img src="tiles/tiles.png" width="120" alt="Board of four tiles, the last about to drop in"> | [tiles.blood](tiles/tiles.blood) |
+| theobromine | <img src="theobromine/theobromine.png" width="120" alt="Chocolate bar with one open eye"> | [theobromine.blood](theobromine/theobromine.blood) |
 | Handbook icon | <img src="handbook/handbook.png" width="120" alt="Orange book with a slash and three bars on the cover"> | [handbook.blood](handbook/handbook.blood) |
 | Cover for articles and talks, 1200×630 | <img src="cover/cover.png" width="360" alt="The character peeks over a large blank page"> | [cover.blood](cover/cover.blood) |
 | Stickers: thumbs up, wave, think, facepalm, cheer, ship it, looks good to me, on fire | <img src="stickers/thumbs-up.png" width="72" alt="Thumbs up"> <img src="stickers/wave.png" width="72" alt="Wave"> <img src="stickers/think.png" width="72" alt="Think"> <img src="stickers/facepalm.png" width="72" alt="Facepalm"> <img src="stickers/cheer.png" width="72" alt="Cheer"> <img src="stickers/ship-it.png" width="72" alt="Ship it"> <img src="stickers/lgtm.png" width="72" alt="Looks good to me"> <img src="stickers/on-fire.png" width="72" alt="On fire"> | [stickers.blood](stickers/stickers.blood) |
