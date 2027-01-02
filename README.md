@@ -37,7 +37,7 @@
 
 ## Render
 
-Needs an Apple Silicon Mac with macOS 15 or later and the Xcode Command Line Tools.
+Needs an Apple Silicon Mac with macOS 15 or later and the Xcode Command Line Tools. Ubuntu 24.04 works too, without a GPU but slowly: run `./scripts/setup-linux.sh` first.
 
 ```sh
 ./scripts/render.sh portrait      # hero view, writes portrait/portrait.png
@@ -76,4 +76,4 @@ git config core.hooksPath .githooks # once per clone: check affected assets befo
 Create `<name>/<name>.blood` with `namespace bloodshot.<name>`, then run `./scripts/render.sh <name>`.
 The character lives in [shared/figure.blood](shared/figure.blood); use `bloodshot.figure` to place them in a new scene.
 Their body is in [shared/body.blood](shared/body.blood): set a pose with `bent`, `nod` and `Arm.reach`, and see [docs/art-direction.md](docs/art-direction.md#character) for how they should look. Desk props and colours are in [shared/desk.blood](shared/desk.blood).
-For an object on a transparent background, build a `bloodshot.studio.Model`; [torbit.blood](torbit/torbit.blood) is a short example. Its `motion` function is the hover animation.
+For an object on a transparent background, build a `bloodshot.studio.Model`; [torbit.blood](torbit/torbit.blood) is a short example. Each part names the piece it belongs to, and the `motion` function moves the pieces for the hover animation. The scripts find every model by themselves; add it to the table above by hand.

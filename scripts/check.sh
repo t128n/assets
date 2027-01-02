@@ -3,8 +3,10 @@
 # Without names it checks every asset. Needs ImageMagick 7.
 set -euo pipefail
 
-# Unchanged assets score 77 dB or more. A visible change to a small area falls below 60.
-MIN_PSNR=60
+# Largest difference allowed between the average colours of any two blocks of 8x8 pixels. The same
+# source rendered on a Mac and on Linux stays below 1%, and a spot 12 pixels wide or a shift by one
+# pixel exceeds 10%.
+MAX_CHANGE=3
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 command -v magick >/dev/null || { echo "check.sh needs ImageMagick 7: brew install imagemagick" >&2; exit 1; }
@@ -25,9 +27,19 @@ JOBS=3
 if [[ ${#names[@]} -gt 1 ]]; then
   failed=0
   printf '%s\n' "${names[@]}" | xargs -P "$JOBS" -n 1 "$0" || failed=1
-  tests="$(cd "$root/.bloodshot" && ./scripts/bloodshot test src/examples/studies/body.blood 2>&1)" && echo "ok   skeleton tests" || { echo "$tests" | tail -20 >&2; echo "FAIL skeleton tests" >&2; failed=1; }
+  tests="$("$root/scripts/engine.sh" test src/examples/studies/body.blood 2>&1)" && echo "ok   skeleton tests" || { echo "$tests" | tail -20 >&2; echo "FAIL skeleton tests" >&2; failed=1; }
   exit "$failed"
 fi
+
+# Largest block difference between two images in percent, on white and on black so opacity counts too.
+change() { # <a.png> <b.png>
+  [[ "$(magick identify -format %wx%h "$1")" == "$(magick identify -format %wx%h "$2")" ]] || { echo 100; return; }
+  local ground
+  for ground in white black; do
+    magick "$1" "$2" -background "$ground" -alpha remove -alpha off -scale 12.5% -compose difference -composite \
+      -separate -evaluate-sequence max -format '%[fx:100*maxima]\n' info:
+  done | sort -g | tail -1
+}
 
 failed=0
 fail() { echo "FAIL $1" >&2; failed=1; }
@@ -46,12 +58,11 @@ for name in "${names[@]}"; do
     fail "$name: lint"
     continue
   fi
-  # compare exits 1 when the images differ at all, so judge the score instead.
-  score="$(magick compare -metric PSNR "$root/$name/$name.png" "$fresh" null: 2>&1 || true)"
-  if awk -v s="${score%% *}" -v min="$MIN_PSNR" 'BEGIN { exit !(s == "inf" || s + 0 >= min) }'; then
-    echo "ok   $name: lint clean, PSNR ${score%% *} dB"
+  score="$(change "$root/$name/$name.png" "$fresh")"
+  if awk -v s="$score" -v max="$MAX_CHANGE" 'BEGIN { exit !(s <= max) }'; then
+    echo "ok   $name: lint clean, largest change $score%"
   else
-    fail "$name: $name/$name.png differs from its source (PSNR $score). Compare preview/check-$name.png; if the change is intended, run ./scripts/render.sh $name"
+    fail "$name: $name/$name.png differs from its source (by $score%). Compare preview/check-$name.png; if the change is intended, run ./scripts/render.sh $name"
   fi
 done
 exit "$failed"

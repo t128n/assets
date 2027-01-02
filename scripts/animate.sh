@@ -10,7 +10,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 command -v img2webp >/dev/null || { echo "animate.sh needs libwebp: brew install webp" >&2; exit 1; }
 
 names=("$@")
-[[ ${#names[@]} -gt 0 ]] || names=(notfound avatar packy shelves concise torbit handbook rel dep doomlog tabletop tiles theobromine msoutlook radar pele material skills prompts workflows workspace)
+[[ ${#names[@]} -gt 0 ]] || read -ra names <<< "notfound avatar $("$root/scripts/models.sh" | tr '\n' ' ')"
 # Render two at a time; each one runs this script for itself.
 if [[ ${#names[@]} -gt 1 ]]; then
   printf '%s\n' "${names[@]}" | xargs -P 2 -n 1 "$0"
@@ -30,10 +30,10 @@ loop="${loop:-$views}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-"$root/scripts/render.sh" --draft "$name" >/dev/null # builds the scene
+"$root/scripts/build.sh" "$name" >/dev/null
 picks=""
 for pass in 0 1 2; do picks+="$(seq -s, -f 'f%g' $((pass * views)) $((pass * views + loop - 1))),"; picks="${picks//,,/,}"; done
-(cd "$root/.bloodshot" && BLOODSHOT_SPP=$spp BLOODSHOT_DENOISE=oidn "./target/$name" --size "$((2 * width))x$((2 * height))" --stills "$work/shots" --at "${picks%,}" >/dev/null)
+(cd "$root/.bloodshot" && BLOODSHOT_SPP="${BLOODSHOT_SPP:-$spp}" "$root/scripts/stills.sh" "$name" "$work/shots" "${picks%,}" --size "$((2 * width))x$((2 * height))" >/dev/null)
 
 export root work views width height
 seq 0 $((loop - 1)) | xargs -P 4 -I{} bash -euc '
