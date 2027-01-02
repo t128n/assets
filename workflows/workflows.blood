@@ -13,11 +13,14 @@ impl bloodshot.SdfField for Form {
     fn dist(f: Form, p: bloodshot.V3) -> f32 {
         let r = std.f32.sqrt(p.x * p.x + p.y * p.y)
         match f {
-            // The edge swings between the root and the tip of the teeth.
+            // A disc and one block per tooth, folded round the axis.
             .Gear => {
-                let wave = std.f32.cos(TEETH * std.f32.atan2(p.y, p.x))
-                let edge = 3.65 + 1.0 * bloodshot.figure.step(-0.85, 0.10, wave)
-                bloodshot.sdf_smax_cubic((r - edge) * 0.5, std.f32.abs(p.z) - 0.95, 0.35)
+                let sector = 2.0 * std.f32.PI / TEETH
+                let angle = std.f32.atan2(p.y, p.x)
+                let fold = angle - sector * std.f32.floor(angle / sector + 0.5)
+                let q = v(r * std.f32.cos(fold), r * std.f32.sin(fold), 0.0)
+                let tooth = bloodshot.sdf_round_box(q.sub(v(3.65, 0.0, 0.0)), v(1.0, 0.95, 1.0), 0.30)
+                bloodshot.desk.extruded(bloodshot.sdf_smin_cubic(r - 3.7, tooth, 0.45), p.z, 0.95, 0.32)
             }
             .Plate => bloodshot.sdf_cylinder(p, v(0.0, 0.0, -0.1), v(0.0, 0.0, 0.1), 2.6) - 0.15
             .Check => {

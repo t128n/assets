@@ -38,7 +38,7 @@ impl bloodshot.SdfField for Form {
             .Print => {
                 let best: f32 = 1.0e9
                 for i in 0..3 {
-                    best = std.f32.min(best, bloodshot.sdf_round_box(p.sub(v(0.0, 0.0, 1.3 * i.to_f32() - 1.3)), v(1.75, 0.14, 0.42), 0.13))
+                    best = std.f32.min(best, bloodshot.desk.plate_dist(v(p.x, p.z - 1.3 * i.to_f32() + 1.3, p.y), v(1.75, 0.42, 0.14), 0.34, 0.12))
                 }
                 best
             }
@@ -87,7 +87,7 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.ta
     parts.push(bloodshot.studio.Part { mesh: print, at: bloodshot.Transform3D.at(v(ACROSS - 2.9, TOP, 0.0)), albedo: bloodshot.desk.RUST, piece: Piece.Print })
     parts.push(bloodshot.studio.Part { mesh: handle, at: stamp, albedo: bloodshot.desk.ORANGE, piece: Piece.Stamp })
     parts.push(bloodshot.studio.Part { mesh: rubber, at: stamp.compose(bloodshot.Transform3D.at(v(0.0, 0.42, 0.0))), albedo: bloodshot.desk.RUST, piece: Piece.Stamp })
-    bloodshot.studio.film("Rel", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.4, 2.9, 0.0), units: 13.0, yaw: -0.45 }, move g)?
+    bloodshot.studio.film("Rel", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.1, 2.8, 0.0), units: 13.3, yaw: -0.45 }, move g)?
 }
 
 pub fn main() -> u8 {

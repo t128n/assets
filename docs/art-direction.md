@@ -36,6 +36,17 @@ The way the body is built follows the figure on [joshwcomeau.com](https://www.jo
 - Build real 3D forms that hold up from every angle. Check the front, side, back and three-quarter views.
 - Each asset shows something new. The header shares the character with the portrait, but not its pose or framing.
 
+## Icons
+
+An icon is a `bloodshot.studio.Model`. It appears at 24px beside a name and at 64px on the projects page.
+
+- **One idea:** one big shape and one accent that still read at 24px, on white and on near black. Coal alone disappears on black.
+- **View:** turn the object by about -0.4, so its front faces left and its right side shows. Torbit and the handbook are older and keep their own views.
+- **Size:** it fills about 70% of the frame at rest, with its middle near the middle of the frame, and no frame of the loop touches the edge. Check both, because a jump needs room.
+- **Edges:** round every edge, and the outline of flat parts too. `bloodshot.desk.plate` does both.
+- **Contact:** parts touch or keep a clear gap. They never cut into each other, at rest or in motion.
+- **Motion:** one small story that ends where it starts. Wind up before a big move, squash on landing and keep the volume, and let parts follow one after another.
+
 ## Process
 
 When a request is about mood or taste, show a draft and name your reading of it before the final render.

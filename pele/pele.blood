@@ -18,7 +18,7 @@ impl bloodshot.SdfField for Pipes {
         let stem = bloodshot.body.limb(q, v(0.0, 6.6, 0.0), v(0.0, 4.6, 0.0), 0.55, 0.55)
         let arm = bloodshot.body.limb(q, v(0.0, 4.6, 0.0), v(2.9, 4.6, 0.0), 0.55, 0.55)
         let drop = bloodshot.body.limb(q, v(2.9, 4.6, 0.0), v(2.9, 3.0, 0.0), 0.55, 0.55)
-        bloodshot.sdf_smin_cubic(stem, bloodshot.sdf_smin_cubic(arm, drop, 0.25), 0.25)
+        std.f32.min(stem, std.f32.min(arm, drop))
     }
 }
 

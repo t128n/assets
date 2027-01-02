@@ -7,7 +7,7 @@ priv const CHOCOLATE: bloodshot.V3 = bloodshot.V3 { x: 0.115, y: 0.034, z: 0.016
 
 /// Height of the middle of the bar, and the middle of the eye.
 priv const UP: f32 = 4.5
-priv const EYE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 6.3, z: 1.0 }
+priv const EYE: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 6.75, z: 1.0 }
 priv const BALL: f32 = 1.65
 /// Turn of the eyelid when the eye is open.
 priv const OPEN: f32 = -0.62
@@ -35,7 +35,7 @@ impl bloodshot.SdfField for Form {
             // The lower half, with a wavy torn edge.
             .Wrapper => {
                 let sleeve = bloodshot.sdf_round_box(p.sub(v(0.0, -2.0, 0.0)), v(2.98, 2.75, 1.0), 0.35)
-                let edge = (p.y + 0.15 - 0.30 * std.f32.sin(p.x * 3.3)) * 0.7
+                let edge = (p.y + 0.45 - 0.24 * std.f32.sin(p.x * 3.3)) * 0.7
                 bloodshot.sdf_smax_cubic(sleeve, edge, 0.2)
             }
             // The upper half of a shell that fits the eyeball.
@@ -76,7 +76,7 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.ta
     parts.push(bloodshot.studio.Part { mesh: pupil, at: bloodshot.Transform3D.at(EYE), albedo: bloodshot.desk.COAL, piece: Piece.Bar })
     parts.push(bloodshot.studio.Part { mesh: glint, at: bloodshot.Transform3D.at(EYE), albedo: bloodshot.desk.CREAM, piece: Piece.Bar })
     parts.push(bloodshot.studio.Part { mesh: lid, at: bloodshot.Transform3D.at(EYE).pitch(OPEN), albedo: CHOCOLATE, piece: Piece.Lid })
-    bloodshot.studio.film("Theobromine", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.5, 0.0), units: 12.6, yaw: -0.38 }, move g)?
+    bloodshot.studio.film("Theobromine", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 4.65, 0.0), units: 12.4, yaw: -0.38 }, move g)?
 }
 
 pub fn main() -> u8 {

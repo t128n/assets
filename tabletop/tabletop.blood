@@ -17,8 +17,11 @@ impl bloodshot.SdfField for Form {
         match f {
             // A diamond, facing +Z.
             .Suit => {
-                let edge = (std.f32.abs(p.x) * 1.25 + std.f32.abs(p.y) - 1.5) * 0.62
-                bloodshot.sdf_smax_cubic(edge, std.f32.abs(p.z) - 0.14, 0.14)
+                let x = std.f32.abs(p.x)
+                let y = std.f32.abs(p.y)
+                // The tips are rounded off.
+                let edge = bloodshot.sdf_smax_cubic((x * 1.25 + y - 1.5) * 0.62, std.f32.max(x - 1.1, y - 1.38), 0.35)
+                bloodshot.desk.extruded(edge, p.z, 0.16, 0.12)
             }
             // One on top, five in front and three on the right, sunk so that they barely stand out.
             .Pips => {
@@ -56,7 +59,7 @@ priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
 
 priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let card = g.add(bloodshot.desk.slab(v(2.5, 3.6, 0.26), 0.24, 0.035)?)
+    let card = g.add(bloodshot.desk.plate(v(2.5, 3.6, 0.26), 0.6, 0.22, 0.035)?)
     let suit = g.add(bloodshot.figure.mesh(Form.Suit, v(-1.4, -1.7, -0.25), v(1.4, 1.7, 0.25), 0.02)?)
     let die = g.add(bloodshot.desk.slab(v(DIE, DIE, DIE), 0.38, 0.03)?)
     let pips = g.add(bloodshot.figure.mesh(Form.Pips, v(-1.7, -1.7, -1.7), v(1.7, 1.7, 1.7), 0.025)?)
@@ -68,7 +71,7 @@ priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.ta
     parts.push(bloodshot.studio.Part { mesh: suit, at: front.compose(bloodshot.Transform3D.at(v(-0.5, 0.9, 0.28))), albedo: bloodshot.desk.RUST, piece: Piece.Front })
     parts.push(bloodshot.studio.Part { mesh: die, at: bloodshot.Transform3D.at(DIE_AT), albedo: bloodshot.desk.RUST, piece: Piece.Die })
     parts.push(bloodshot.studio.Part { mesh: pips, at: bloodshot.Transform3D.at(DIE_AT), albedo: bloodshot.desk.CREAM, piece: Piece.Die })
-    bloodshot.studio.film("Tabletop", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.7, 0.0), units: 12.4, yaw: -0.30 }, move g)?
+    bloodshot.studio.film("Tabletop", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.4, 0.0), units: 12.4, yaw: -0.30 }, move g)?
 }
 
 pub fn main() -> u8 {

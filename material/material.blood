@@ -54,14 +54,14 @@ priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
 
 priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
-    let page = g.add(bloodshot.desk.slab(PAGE, 0.3, 0.04)?)
+    let page = g.add(bloodshot.desk.plate(v(PAGE.x, PAGE.z, PAGE.y), 0.7, 0.28, 0.04)?)
     let foot = g.add(bloodshot.desk.slab(v(1.7, 2.1, 0.35), 0.3, 0.04)?)
-    let stripe = g.add(bloodshot.desk.slab(v(2.1, 0.10, (REST - TOP) * 0.5), 0.09, 0.03)?)
+    let stripe = g.add(bloodshot.desk.slab(v(2.0, 0.10, (REST - TOP) * 0.5), 0.09, 0.03)?)
     let drum = g.add(bloodshot.figure.mesh(Form.Drum, v(-2.5, -1.2, -1.2), v(2.5, 1.2, 1.2), 0.035)?)
     let wire = g.add(bloodshot.figure.mesh(Form.Wire, v(-0.5, -0.5, -0.5), v(3.3, 1.7, 2.5), 0.025)?)
     let grip = g.add(bloodshot.figure.mesh(Form.Grip, v(-0.9, 0.5, 1.2), v(0.9, 3.0, 5.5), 0.03)?)
     let parts = Vec.new<bloodshot.studio.Part<Piece>>()
-    parts.push(bloodshot.studio.Part { mesh: page, at: lean(), albedo: bloodshot.desk.CREAM, piece: Piece.Page })
+    parts.push(bloodshot.studio.Part { mesh: page, at: lean().pitch(-0.5 * std.f32.PI), albedo: bloodshot.desk.CREAM, piece: Piece.Page })
     parts.push(bloodshot.studio.Part { mesh: foot, at: bloodshot.Transform3D.at(v(0.0, 2.0, -2.7)).pitch(-0.35), albedo: bloodshot.desk.COAL, piece: Piece.Page })
     parts.push(bloodshot.studio.Part { mesh: stripe, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.ORANGE, piece: Piece.Stripe })
     parts.push(bloodshot.studio.Part { mesh: drum, at: bloodshot.Transform3D {}, albedo: bloodshot.desk.ORANGE, piece: Piece.Roller })

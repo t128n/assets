@@ -25,12 +25,12 @@ priv fn lean() -> bloodshot.Transform3D { bloodshot.Transform3D.at(v(0.0, 3.9, 0
 @derive(Copy)
 priv enum Piece { Board, Loose }
 
-/// The loose tile drops in, the board gives, and the tile comes out again.
+/// The loose tile rises a little and drops in, the board gives, and the tile comes out again.
 priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
-    let bump = bloodshot.studio.pulse(t, 0.24, 0.48)
+    let bump = bloodshot.studio.pulse(t, 0.26, 0.50)
     let board = bloodshot.Transform3D.at(v(0.0, -0.16 * bump, 0.0))
     match piece { .Board => return board, .Loose => () }
-    let home = bloodshot.figure.step(0.02, 0.30, t) - bloodshot.figure.step(0.62, 0.94, t)
+    let home = -0.10 * bloodshot.studio.pulse(t, 0.0, 0.16) + bloodshot.figure.step(0.08, 0.32, t) - bloodshot.figure.step(0.62, 0.94, t)
     board.compose(lean())
         .compose(bloodshot.Transform3D.at(v(STEP, 0.75 + LIFT * (1.0 - home), -STEP)))
         .pitch(-0.16 * (1.0 - home))

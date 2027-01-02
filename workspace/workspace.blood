@@ -8,9 +8,8 @@ priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
 priv struct Back {}
 impl bloodshot.SdfField for Back {
     fn dist(_b: Back, p: bloodshot.V3) -> f32 {
-        let sheet = bloodshot.sdf_round_box(p.sub(v(0.0, 3.0, 0.0)), v(4.6, 3.0, 0.3), 0.28)
-        let tab = bloodshot.sdf_round_box(p.sub(v(-2.8, 6.2, 0.0)), v(1.8, 1.4, 0.3), 0.28)
-        bloodshot.sdf_smin_cubic(sheet, tab, 0.3)
+        let sheet = bloodshot.desk.plate_dist(p.sub(v(0.0, 3.0, 0.0)), v(4.6, 3.0, 0.3), 0.55, 0.26)
+        std.f32.min(sheet, bloodshot.desk.plate_dist(p.sub(v(-2.8, 5.4, 0.0)), v(1.8, 2.2, 0.3), 0.55, 0.26))
     }
 }
 
@@ -32,8 +31,8 @@ priv fn motion(piece: Piece, t: f32) -> bloodshot.Transform3D {
 priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot<Piece>> needs { std.tasks.Tasks } fails { bloodshot.Error } {
     let g = bloodshot.Geometry3D {}
     let back = g.add(bloodshot.figure.mesh(Back {}, v(-4.8, -0.2, -0.5), v(4.8, 7.8, 0.5), 0.04)?)
-    let sheet = g.add(bloodshot.desk.slab(v(4.0, 2.7, 0.20), 0.18, 0.035)?)
-    let front = g.add(bloodshot.desk.slab(v(4.6, 2.35, 0.34), 0.3, 0.04)?)
+    let sheet = g.add(bloodshot.desk.plate(v(4.0, 2.7, 0.20), 0.45, 0.17, 0.035)?)
+    let front = g.add(bloodshot.desk.plate(v(4.6, 2.35, 0.34), 0.6, 0.28, 0.04)?)
     let tones = [bloodshot.desk.CREAM, bloodshot.desk.RUST, bloodshot.desk.CREAM]
     let parts = Vec.new<bloodshot.studio.Part<Piece>>()
     parts.push(bloodshot.studio.Part { mesh: back, at: bloodshot.Transform3D.at(v(0.0, 0.0, -1.05)), albedo: bloodshot.desk.ORANGE, piece: Piece.Back })
