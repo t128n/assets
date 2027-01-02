@@ -1,0 +1,72 @@
+/// Dep. A server with a tray that slides home: apps kept at their newest release.
+namespace bloodshot.dep
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+/// Half the size of the server.
+priv const CASE: bloodshot.V3 = bloodshot.V3 { x: 3.5, y: 3.7, z: 2.3 }
+/// How far the middle tray stands out.
+priv const OUT: f32 = 1.9
+
+@derive(Copy)
+priv enum Form { Case, Tray }
+
+impl bloodshot.SdfField for Form {
+    fn dist(f: Form, p: bloodshot.V3) -> f32 {
+        match f {
+            // Three bays open to +Z.
+            .Case => {
+                let body = bloodshot.sdf_round_box(p, CASE, 0.55)
+                let best: f32 = 1.0e9
+                for i in 0..3 {
+                    best = std.f32.min(best, bloodshot.sdf_round_box(p.sub(v(0.0, 2.2 * i.to_f32() - 2.2, 1.6)), v(3.0, 0.93, 2.6), 0.22))
+                }
+                bloodshot.sdf_smax_cubic(body, -best, 0.15)
+            }
+            // A block with upright vents in its front, which lies on z = 0.
+            .Tray => {
+                let block = bloodshot.sdf_round_box(p.sub(v(0.0, 0.0, -1.6)), v(2.86, 0.80, 1.6), 0.26)
+                let best = block
+                for i in 0..4 {
+                    let x = 0.72 * i.to_f32() - 2.15
+                    best = bloodshot.sdf_smax_cubic(best, -bloodshot.body.limb(p, v(x, -0.27, 0.05), v(x, 0.27, 0.05), 0.20, 0.20), 0.08)
+                }
+                best
+            }
+        }
+    }
+}
+
+/// The tray slides home, the server takes the push, and the tray comes out again.
+priv fn motion(part: u64, t: f32) -> bloodshot.Transform3D {
+    let push = bloodshot.studio.pulse(t, 0.24, 0.46)
+    let case = bloodshot.Transform3D.at(v(0.0, 0.0, -0.35 * push)).compose(bloodshot.studio.stretched(v(0.0, 0.0, 0.0), v(1.0 + 0.03 * push, 1.0 + 0.04 * push, 1.0 - 0.07 * push)))
+    if part < 5 { return case }
+    let home = bloodshot.figure.step(0.02, 0.30, t) - bloodshot.figure.step(0.62, 0.94, t)
+    case.compose(bloodshot.Transform3D.at(v(0.0, 0.0, -OUT * home)))
+}
+
+priv fn study() -> bloodshot.Scene<bloodshot.studio.Shoot> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let case = g.add(bloodshot.figure.mesh(Form.Case, v(-3.7, -3.9, -2.5), v(3.7, 3.9, 2.5), 0.04)?)
+    let tray = g.add(bloodshot.figure.mesh(Form.Tray, v(-3.0, -1.0, -3.4), v(3.0, 1.0, 0.2), 0.035)?)
+    let lamp = g.add(bloodshot.Mesh3D.sphere(0.34, 4))
+    let front = CASE.z - 0.25
+    let middle = v(0.0, CASE.y, front + OUT)
+    let parts = Vec.new<bloodshot.studio.Part>()
+    parts.push(bloodshot.studio.Part { mesh: case, at: bloodshot.Transform3D.at(v(0.0, CASE.y, 0.0)), albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(v(0.0, CASE.y + 2.2, front)), albedo: bloodshot.desk.COAL })
+    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(v(0.0, CASE.y - 2.2, front)), albedo: bloodshot.desk.COAL })
+    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(v(1.9, CASE.y + 2.2, front)), albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(v(1.9, CASE.y - 2.2, front)), albedo: bloodshot.desk.CREAM })
+    parts.push(bloodshot.studio.Part { mesh: tray, at: bloodshot.Transform3D.at(middle), albedo: bloodshot.desk.ORANGE })
+    parts.push(bloodshot.studio.Part { mesh: lamp, at: bloodshot.Transform3D.at(middle.add(v(1.9, 0.0, 0.0))), albedo: bloodshot.desk.RUST })
+    bloodshot.studio.film("Dep", bloodshot.studio.Model { parts: move parts, motion, middle: v(0.0, 3.3, 0.0), units: 12.2, yaw: 0.48 }, move g)?
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost, std.tasks.PoolTasks } {
+        let scene = try { study()? } catch { e => { std.sys.Stdio.eprintln(e.detail); return 1u8 } }
+        bloodshot.run_cli(scene)
+    }
+}
