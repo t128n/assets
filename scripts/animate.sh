@@ -10,7 +10,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 command -v img2webp >/dev/null || { echo "animate.sh needs libwebp: brew install webp" >&2; exit 1; }
 
 names=("$@")
-[[ ${#names[@]} -gt 0 ]] || names=(notfound avatar packy shelves concise torbit handbook rel dep doomlog tabletop tiles theobromine)
+[[ ${#names[@]} -gt 0 ]] || names=(notfound avatar packy shelves concise torbit handbook rel dep doomlog tabletop tiles theobromine msoutlook radar pele material skills prompts workflows workspace)
 # Render two at a time; each one runs this script for itself.
 if [[ ${#names[@]} -gt 1 ]]; then
   printf '%s\n' "${names[@]}" | xargs -P 2 -n 1 "$0"
